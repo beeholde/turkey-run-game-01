@@ -69,7 +69,17 @@ export function stepPlay(state, dt) {
   if (!state.zonesCrossed.has(zone.name)) {
     state.zonesCrossed.add(zone.name);
     state.scoring.score += SCORE.zoneBonus;
-    state.scoring.floaters.push({ x: state.turkey.x, y: state.turkey.y - 40, text: `${zone.name} +${SCORE.zoneBonus}`, left: 1.4 });
+    const stageNumber = state.zonesCrossed.size;
+    state.scoring.floaters.push({ x: state.turkey.x, y: state.turkey.y - 52, text: `STAGE ${stageNumber} · ${zone.name} +${SCORE.zoneBonus}`, left: 1.6 });
+  }
+  for (const event of events) {
+    if (event.type === 'spotted') {
+      state.scoring.floaters.push({ x: state.turkey.x, y: state.turkey.y - 56, text: 'SPOTTED!', left: 1.1 });
+    } else if (event.type === 'hurt') {
+      state.scoring.floaters.push({ x: state.turkey.x, y: state.turkey.y - 56, text: 'HIT! -1 LIFE', left: 1.1 });
+    } else if (event.type === 'decoy') {
+      state.scoring.floaters.push({ x: state.farmer.x, y: state.farmer.y - 56, text: 'DISTRACTED!', left: 1.1 });
+    }
   }
   const meters = Math.floor(state.turkey.x / PIXELS_PER_METER);
   if (meters > state.distanceScored) {

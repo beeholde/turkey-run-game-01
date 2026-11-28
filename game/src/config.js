@@ -62,5 +62,5 @@ export const SCORE = {
   distancePerMeter: 2,
 };
 
-export const GATE = { x: 3740, y: 360, width: 70, height: 240 };
+export const GATE = { x: 3660, y: 360, width: 70, height: 240 };
 export const PIXELS_PER_METER = 24;

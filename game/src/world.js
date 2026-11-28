@@ -61,10 +61,10 @@ export function buildWorld(seed) {
   });
 
   for (let i = 0; i < 26; i += 1) {
-    trees.push({ x: range(random, 60, 2500), y: range(random, 40, WORLD.height - 40), size: range(random, 26, 46) });
+    trees.push({ x: range(random, 60, 2500), y: range(random, 150, WORLD.height - 60), size: range(random, 26, 46) });
   }
   for (let i = 0; i < 18; i += 1) {
-    pumpkins.push({ x: range(random, 120, 2500), y: range(random, 60, WORLD.height - 60), size: range(random, 12, 22) });
+    pumpkins.push({ x: range(random, 120, 2500), y: range(random, 150, WORLD.height - 60), size: range(random, 12, 22) });
   }
 
   return { obstacles, hayBales, corn, ovens, trees, pumpkins, gate: { ...GATE } };
