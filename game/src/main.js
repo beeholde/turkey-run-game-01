@@ -1,11 +1,12 @@
 // The run itself: title, play, caught and escaped screens; the fixed-step
-// loop that moves the turkey, the farmer and the hazards; scoring for corn,
-// near misses, zones crossed and the escape; and the restart.
+// loop that moves the turkey, the farmer and the hazards; the fight-back
+// kick and oven sabotage; scoring for corn, near misses, zones crossed and
+// the escape; the pardon meter those actions fill; and the restart.
 
-import { GATE, PIXELS_PER_METER, SCORE, STEP, VIEW } from './config.js';
+import { ACTION, GATE, PARDON, PIXELS_PER_METER, SCORE, STEP, VIEW } from './config.js';
 import { makeAudio } from './audio.js';
-import { makeFarmer, MOOD_CHASE, updateFarmer } from './farmer.js';
-import { tossDecoy, updateFarmerGrab, updateKnives, updateOvens, updatePickups } from './hazards.js';
+import { kickFarmer, makeFarmer, MOOD_CHASE, updateFarmer } from './farmer.js';
+import { sabotageNearestOven, tossDecoy, updateFarmerGrab, updateKnives, updateOvens, updatePickups } from './hazards.js';
 import { makeInput } from './input.js';
 import { drawEnd, drawPlay, drawTitle, SCREEN_CAUGHT, SCREEN_ESCAPED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { makeTurkey, updateTurkey } from './turkey.js';
@@ -24,7 +25,8 @@ export function makeState(seed = 7) {
     turkey: makeTurkey(),
     farmer: makeFarmer(),
     knives: [],
-    scoring: { score: 0, cornCount: 0, floaters: [] },
+    decoys: [],
+    scoring: { score: 0, cornCount: 0, pardon: 0, pardonAwarded: false, floaters: [] },
     screen: SCREEN_TITLE,
     paused: false,
     time: 0,
@@ -46,12 +48,49 @@ function playEvents(events) {
     else if (event.type === 'hurt') audio.hurt();
     else if (event.type === 'ovenBlast') audio.ovenBlast();
     else if (event.type === 'decoy') audio.decoy();
+    else if (event.type === 'kick') audio.kick();
+    else if (event.type === 'stunned') audio.stunned();
+    else if (event.type === 'sabotage') audio.sabotage();
+    else if (event.type === 'pardon') audio.pardon();
+  }
+}
+
+function addFloater(state, x, y, text, left = 1.1) {
+  state.scoring.floaters.push({ x, y, text, left });
+}
+
+// Brave actions earn the turkey its pardon. Filling the meter pays a bonus
+// and stuns the farmer where he stands: the crowd has seen enough.
+function addPardon(state, amount, events) {
+  const scoring = state.scoring;
+  scoring.pardon = Math.min(100, scoring.pardon + amount);
+  if (scoring.pardon >= 100 && !scoring.pardonAwarded) {
+    scoring.pardonAwarded = true;
+    scoring.score += SCORE.pardonBonus;
+    state.farmer.stunLeft = Math.max(state.farmer.stunLeft, ACTION.pardonFullStunSeconds);
+    state.farmer.windupLeft = 0;
+    addFloater(state, state.turkey.x, state.turkey.y - 86, `PARDON EARNED +${SCORE.pardonBonus}`, 1.8);
+    events.push({ type: 'pardon' });
   }
 }
 
 export function stepPlay(state, dt) {
   const events = [];
   updateTurkey(state.turkey, input, state.world, dt, events);
+
+  // Fight back first, so a kick can cancel the farmer's knife windup and a
+  // sabotage can hold an oven before either danger resolves this step.
+  if (input.takePress('f') && state.turkey.kickCooldownLeft <= 0) {
+    state.turkey.kickLeft = ACTION.kickSeconds;
+    state.turkey.kickCooldownLeft = ACTION.kickCooldown;
+    if (kickFarmer(state.farmer, state.turkey, state.world, events)) {
+      state.scoring.score += SCORE.kick;
+    }
+  }
+  if (input.takePress('e')) {
+    sabotageNearestOven(state.turkey, state.world.ovens, events, state.scoring);
+  }
+
   updateFarmer(state.farmer, state.turkey, state.world, dt, events, state.knives);
   updateKnives(state.knives, state.turkey, state.world, dt, events, state.scoring);
   updateOvens(state.world.ovens, state.turkey, state.world, dt, events);
@@ -61,8 +100,15 @@ export function stepPlay(state, dt) {
   const click = input.takeClick();
   if (click && state.screen === SCREEN_PLAY) {
     const camX = Math.max(0, Math.min(3840 - VIEW.width, state.turkey.x - VIEW.width / 2));
-    tossDecoy(state.turkey, state.farmer, click.x + camX, click.y, events);
+    const worldX = click.x + camX;
+    const cornBefore = state.turkey.cornHeld;
+    tossDecoy(state.turkey, state.farmer, worldX, click.y, events);
+    if (state.turkey.cornHeld < cornBefore) {
+      state.decoys.push({ x: worldX, y: click.y, left: 2.6 });
+    }
   }
+  for (const decoy of state.decoys) decoy.left -= dt;
+  state.decoys = state.decoys.filter((decoy) => decoy.left > 0);
 
   const zone = zoneAt(state.turkey.x);
   state.zoneName = zone.name;
@@ -70,15 +116,25 @@ export function stepPlay(state, dt) {
     state.zonesCrossed.add(zone.name);
     state.scoring.score += SCORE.zoneBonus;
     const stageNumber = state.zonesCrossed.size;
-    state.scoring.floaters.push({ x: state.turkey.x, y: state.turkey.y - 52, text: `STAGE ${stageNumber} · ${zone.name} +${SCORE.zoneBonus}`, left: 1.6 });
+    addFloater(state, state.turkey.x, state.turkey.y - 64, `STAGE ${stageNumber} · ${zone.name} +${SCORE.zoneBonus}`, 1.6);
+    addPardon(state, PARDON.zone, events);
   }
   for (const event of events) {
     if (event.type === 'spotted') {
-      state.scoring.floaters.push({ x: state.turkey.x, y: state.turkey.y - 56, text: 'SPOTTED!', left: 1.1 });
+      addFloater(state, state.turkey.x, state.turkey.y - 72, 'SPOTTED!');
     } else if (event.type === 'hurt') {
-      state.scoring.floaters.push({ x: state.turkey.x, y: state.turkey.y - 56, text: 'HIT! -1 LIFE', left: 1.1 });
+      addFloater(state, state.turkey.x, state.turkey.y - 72, 'HIT! -1 LIFE');
     } else if (event.type === 'decoy') {
-      state.scoring.floaters.push({ x: state.farmer.x, y: state.farmer.y - 56, text: 'DISTRACTED!', left: 1.1 });
+      addFloater(state, state.farmer.x, state.farmer.y - 96, 'DISTRACTED!');
+      addPardon(state, PARDON.decoy, events);
+    } else if (event.type === 'knifeMiss') {
+      addPardon(state, PARDON.nearMiss, events);
+    } else if (event.type === 'stunned') {
+      addFloater(state, state.farmer.x, state.farmer.y - 118, `KICKED! STUNNED +${SCORE.kick}`, 1.4);
+      addPardon(state, PARDON.kick, events);
+    } else if (event.type === 'sabotage') {
+      addFloater(state, event.x, event.y + (event.dirY || 1) * 118, `SABOTAGED! +${SCORE.sabotage}`, 1.4);
+      addPardon(state, PARDON.sabotage, events);
     }
   }
   const meters = Math.floor(state.turkey.x / PIXELS_PER_METER);
@@ -151,7 +207,7 @@ function frame(now) {
     drawPlay(ctx, state);
   } else {
     const click = input.takeClick();
-    if (input.takePress('r') || input.takePress('enter') || (click && click.y > 430 && click.y < 488)) startRun(state);
+    if (input.takePress('r') || input.takePress('enter') || (click && click.y > 408 && click.y < 468)) startRun(state);
     drawEnd(ctx, state, state.screen === SCREEN_ESCAPED);
   }
   requestAnimationFrame(frame);

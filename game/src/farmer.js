@@ -2,9 +2,10 @@
 // sprint makes him suspicious; a clear sighting starts the chase, where he
 // corners the turkey against fences and throws carving knives; losing the
 // bird sends him searching the last place he saw it. A tossed corn decoy
-// pulls him off the trail to investigate.
+// pulls him off the trail to investigate, and a turkey kick can stun him
+// where he stands, cancelling the knife he was about to throw.
 
-import { FARMER, WORLD } from './config.js';
+import { ACTION, FARMER, WORLD } from './config.js';
 import { lineBlocked, moveWithObstacles } from './world.js';
 
 export const MOOD_PATROL = 'patrol';
@@ -35,6 +36,7 @@ export function makeFarmer() {
     windupY: 0,
     decoyX: null,
     decoyY: null,
+    stunLeft: 0,
     stepPhase: 0,
     alert: 0,
   };
@@ -47,7 +49,7 @@ function angleGap(a, b) {
 }
 
 export function farmerSeesTurkey(farmer, turkey, world) {
-  if (turkey.hidden) return false;
+  if (turkey.hidden || farmer.stunLeft > 0) return false;
   const dx = turkey.x - farmer.x;
   const dy = turkey.y - farmer.y;
   const distance = Math.hypot(dx, dy);
@@ -76,6 +78,19 @@ function walkToward(farmer, targetX, targetY, speed, world, dt) {
 }
 
 export function updateFarmer(farmer, turkey, world, dt, events, knives) {
+  if (farmer.stunLeft > 0) {
+    farmer.stunLeft = Math.max(0, farmer.stunLeft - dt);
+    farmer.windupLeft = 0;
+    farmer.alert = Math.max(0.55, farmer.alert - dt * 0.4);
+    farmer.lastSeenX = turkey.x;
+    farmer.lastSeenY = turkey.y;
+    if (farmer.stunLeft <= 0) {
+      farmer.mood = MOOD_SEARCH;
+      farmer.searchLeft = 3.2;
+    }
+    return;
+  }
+
   const sees = farmerSeesTurkey(farmer, turkey, world);
   const distance = Math.hypot(turkey.x - farmer.x, turkey.y - farmer.y);
   const hearsSprint = turkey.sprinting && distance < FARMER.hearSprintRange && !turkey.hidden;
@@ -163,9 +178,30 @@ export function updateFarmer(farmer, turkey, world, dt, events, knives) {
 }
 
 export function farmerChasesDecoy(farmer, x, y) {
-  if (farmer.mood === MOOD_CHASE) return false;
+  if (farmer.mood === MOOD_CHASE || farmer.stunLeft > 0) return false;
   farmer.decoyX = x;
   farmer.decoyY = y;
   if (farmer.mood === MOOD_SUSPICIOUS) farmer.mood = MOOD_PATROL;
+  return true;
+}
+
+// The fight-back kick: if the farmer is close enough to grab the bird, the
+// bird can kick him off. The stun cancels a knife windup, knocks him back
+// and leaves him searching once he shakes it off.
+export function kickFarmer(farmer, turkey, world, events) {
+  const dx = farmer.x - turkey.x;
+  const dy = farmer.y - turkey.y;
+  const distance = Math.hypot(dx, dy);
+  if (farmer.stunLeft > 0 || distance > ACTION.kickRange) return false;
+  const length = distance || 1;
+  moveWithObstacles(farmer, (dx / length) * ACTION.kickKnockback, (dy / length) * ACTION.kickKnockback, world);
+  farmer.stunLeft = ACTION.kickStunSeconds;
+  farmer.windupLeft = 0;
+  farmer.knifeLeft = Math.max(farmer.knifeLeft, 1.4);
+  farmer.lastSeenX = turkey.x;
+  farmer.lastSeenY = turkey.y;
+  farmer.alert = 1;
+  events.push({ type: 'kick' });
+  events.push({ type: 'stunned' });
   return true;
 }

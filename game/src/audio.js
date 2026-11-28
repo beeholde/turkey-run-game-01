@@ -102,6 +102,24 @@ export function makeAudio() {
     decoy() {
       tone({ from: 500, to: 760, seconds: 0.08, type: 'triangle', gain: 0.1 });
     },
+    kick() {
+      noise({ seconds: 0.12, gain: 0.16, lowpass: 1000 });
+      tone({ from: 180, to: 70, seconds: 0.16, type: 'triangle', gain: 0.16 });
+    },
+    stunned() {
+      tone({ from: 880, to: 660, seconds: 0.09, type: 'triangle', gain: 0.08 });
+      tone({ from: 660, to: 880, seconds: 0.09, type: 'triangle', gain: 0.08, delay: 0.09 });
+      tone({ from: 880, to: 660, seconds: 0.12, type: 'triangle', gain: 0.08, delay: 0.18 });
+    },
+    sabotage() {
+      noise({ seconds: 0.45, gain: 0.13, lowpass: 3200 });
+      tone({ from: 240, to: 520, seconds: 0.18, type: 'triangle', gain: 0.09 });
+    },
+    pardon() {
+      [659, 784, 988, 1319].forEach((note, index) => {
+        tone({ from: note, to: note, seconds: 0.14, type: 'triangle', gain: 0.1, delay: index * 0.08 });
+      });
+    },
     caught() {
       tone({ from: 330, to: 110, seconds: 0.7, type: 'sawtooth', gain: 0.14 });
     },

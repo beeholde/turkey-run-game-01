@@ -1,4 +1,4 @@
-// Hand-in program for Not Dinner Yet (Node 22, standard library only).
+// Hand-in program for Pardon or Plate (Node 22, standard library only).
 // It copies this repository's game/ and screenshots/ into /output and writes
 // /output/dossier.json with buildDossier from the vendored make.fun library,
 // exactly the summary the judge reads. Outside the grader, MAKEFUN_OUTPUT_DIR

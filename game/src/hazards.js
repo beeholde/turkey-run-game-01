@@ -1,8 +1,9 @@
 // The dangers between the turkey and the forest gate: carving knives in
-// flight (a close shave scores), oven heat blasts on a telegraphed cycle,
-// the farmer's grab, and the corn and pie that keep the run alive.
+// flight (a close shave scores), oven heat blasts on a telegraphed cycle
+// that a valve sabotage can hold back, the farmer's grab, and the corn
+// that keeps the run alive.
 
-import { OVEN, SCORE } from './config.js';
+import { ACTION, OVEN, SCORE } from './config.js';
 import { farmerChasesDecoy } from './farmer.js';
 import { hurtTurkey } from './turkey.js';
 
@@ -40,8 +41,24 @@ export function updateKnives(knives, turkey, world, dt, events, scoring) {
   }
 }
 
+export function ovenSecondsToBlast(oven) {
+  const blastStart = OVEN.blastEvery - OVEN.blastSeconds;
+  if (oven.sabotagedLeft > 0) return oven.sabotagedLeft + blastStart;
+  if (oven.phase <= blastStart) return blastStart - oven.phase;
+  return OVEN.blastEvery - oven.phase + blastStart;
+}
+
 export function updateOvens(ovens, turkey, world, dt, events) {
   for (const oven of ovens) {
+    if (oven.sabotagedLeft > 0) {
+      // Sabotage holds the heat cycle at zero: no warning, no blast, and
+      // the next blast is delayed by the whole sabotage plus a full cycle.
+      oven.sabotagedLeft = Math.max(0, oven.sabotagedLeft - dt);
+      oven.phase = 0;
+      oven.warning = false;
+      oven.blasting = false;
+      continue;
+    }
     oven.phase = (oven.phase + dt) % OVEN.blastEvery;
     const wasBlasting = oven.blasting;
     oven.warning = oven.phase > OVEN.blastEvery - OVEN.blastSeconds - OVEN.warnSeconds
@@ -57,7 +74,31 @@ export function updateOvens(ovens, turkey, world, dt, events) {
   }
 }
 
+// Turning the valve beside an oven vents its pressure as steam and buys
+// the turkey a safe crossing while that oven's clock is held back.
+export function sabotageNearestOven(turkey, ovens, events, scoring) {
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const oven of ovens) {
+    if (oven.sabotagedLeft > 0) continue;
+    const distance = Math.hypot(turkey.x - oven.x, turkey.y - oven.y);
+    if (distance < nearestDistance) {
+      nearest = oven;
+      nearestDistance = distance;
+    }
+  }
+  if (!nearest || nearestDistance > ACTION.sabotageRange) return false;
+  nearest.sabotagedLeft = ACTION.sabotageSeconds;
+  nearest.phase = 0;
+  nearest.warning = false;
+  nearest.blasting = false;
+  scoring.score += SCORE.sabotage;
+  events.push({ type: 'sabotage', x: nearest.x, y: nearest.y, dirY: nearest.dirY });
+  return true;
+}
+
 export function updateFarmerGrab(farmer, turkey, world, dt, events) {
+  if (farmer.stunLeft > 0) return;
   const distance = Math.hypot(turkey.x - farmer.x, turkey.y - farmer.y);
   if (distance < farmer.radius + turkey.radius - 6) {
     hurtTurkey(turkey, farmer.x, farmer.y, world, events);

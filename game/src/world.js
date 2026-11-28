@@ -57,7 +57,13 @@ export function buildWorld(seed) {
     { x: 3640, y: 120, dirY: 1 },
   ];
   ovenSpots.forEach((spot, index) => {
-    ovens.push({ ...spot, phase: (index * 1.13) % OVEN.blastEvery, blasting: false, warning: false });
+    ovens.push({
+      ...spot,
+      phase: (index * 1.13) % OVEN.blastEvery,
+      blasting: false,
+      warning: false,
+      sabotagedLeft: 0,
+    });
   });
 
   for (let i = 0; i < 26; i += 1) {

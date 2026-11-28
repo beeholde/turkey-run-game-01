@@ -1,11 +1,12 @@
 // Everything the player sees, drawn big and readable at a glance: the autumn
-// farm in three textured zones, a large outlined turkey and farmer, a
-// telegraphed oven blast and carving knife, a HUD that shows score, lives,
-// corn and stage progress to the forest gate, and the title and end screens.
-// All art is code, so the game ships no image files and every screenshot is a
-// render of this same drawing.
+// farm in three textured zones, a large turkey that can kick back, an upright
+// farmer with hat and carving knife, telegraphed oven blasts with sabotage
+// steam and valves, thrown corn decoys, and a HUD that shows score, lives,
+// corn, stage progress, the pardon meter and the oven clock. All art is
+// code, so the game ships no image files and every screenshot is a render
+// of this same drawing.
 
-import { FARMER, GATE, OVEN, VIEW, WORLD, ZONES } from './config.js';
+import { ACTION, FARMER, GATE, OVEN, VIEW, WORLD, ZONES } from './config.js';
 import { MOOD_CHASE, MOOD_SEARCH, MOOD_SUSPICIOUS } from './farmer.js';
 
 export const SCREEN_TITLE = 'title';
@@ -101,16 +102,16 @@ function drawZoneSigns(ctx, camX) {
     const x = zone.from + 150 - camX;
     if (x > 150 && x < VIEW.width - 150) {
       ctx.fillStyle = '#4a2c10';
-      ctx.fillRect(x - 5, 196, 10, 74);
+      ctx.fillRect(x - 5, 214, 10, 62);
       ctx.fillStyle = '#6b4423';
-      rr(ctx, x - 142, 150, 284, 48, 8);
+      rr(ctx, x - 142, 168, 284, 48, 8);
       ctx.fill();
       ctx.strokeStyle = GOLD;
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.fillStyle = CREAM;
       ctx.font = '800 17px Georgia, serif';
-      ctx.fillText(`STAGE ${i + 1} · ${zone.name.toUpperCase()}`, x, 181);
+      ctx.fillText(`STAGE ${i + 1} · ${zone.name.toUpperCase()}`, x, 199);
     }
     const nx = zone.from + 640 - camX;
     if (nx > -160 && nx < VIEW.width + 160) {
@@ -197,13 +198,35 @@ function drawScenery(ctx, world, camX) {
   }
 }
 
-function drawOvens(ctx, world, camX, time) {
+function ovenClockText(oven) {
+  if (oven.sabotagedLeft > 0) return `SAFE ${oven.sabotagedLeft.toFixed(1)}s`;
+  if (oven.blasting) return 'BLAST!';
+  const blastStart = OVEN.blastEvery - OVEN.blastSeconds;
+  const seconds = oven.phase <= blastStart ? blastStart - oven.phase : OVEN.blastEvery - oven.phase + blastStart;
+  return `${seconds.toFixed(1)}s`;
+}
+
+function drawOvenPill(ctx, x, y, text, fill) {
+  ctx.fillStyle = fill;
+  rr(ctx, x - 82, y - 16, 164, 32, 16);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 16px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, x, y + 6);
+}
+
+function drawOvens(ctx, world, camX, time, turkey) {
   for (const oven of world.ovens) {
     const x = oven.x - camX;
     if (x < -240 || x > VIEW.width + 240) continue;
     const mouthY = oven.y + oven.dirY * 40;
     const zoneY = oven.dirY > 0 ? mouthY : mouthY - OVEN.reach;
-    if (oven.warning) {
+    const sabotaged = oven.sabotagedLeft > 0;
+    if (oven.warning && !sabotaged) {
       // Striped danger zone: the blast is coming, move now.
       ctx.fillStyle = `rgba(255,120,40,${0.3 + 0.18 * Math.sin(time * 16)})`;
       ctx.fillRect(x - OVEN.halfWidth, zoneY, OVEN.halfWidth * 2, OVEN.reach);
@@ -215,7 +238,7 @@ function drawOvens(ctx, world, camX, time) {
       ctx.textAlign = 'center';
       ctx.fillText('!', x, zoneY + OVEN.reach / 2 + 10);
     }
-    if (oven.blasting) {
+    if (oven.blasting && !sabotaged) {
       const grad = ctx.createLinearGradient(x, mouthY, x, mouthY + oven.dirY * OVEN.reach);
       grad.addColorStop(0, 'rgba(255,210,80,0.97)');
       grad.addColorStop(0.5, 'rgba(255,140,40,0.9)');
@@ -235,18 +258,18 @@ function drawOvens(ctx, world, camX, time) {
         ctx.fill();
       }
     }
-    // The oven body: riveted steel, a glowing mouth, a clear label.
+    // The oven body: riveted steel, a glowing mouth, a valve and a clock.
     ctx.fillStyle = 'rgba(43,22,8,0.35)';
     ctx.fillRect(x - 50, oven.y - 32, 104, 72);
-    ctx.fillStyle = '#3a3a42';
+    ctx.fillStyle = sabotaged ? '#31505a' : '#3a3a42';
     rr(ctx, x - 54, oven.y - 38, 108, 76, 8);
     ctx.fill();
     ctx.strokeStyle = '#16161c';
     ctx.lineWidth = 3;
     ctx.stroke();
     const glow = ctx.createLinearGradient(x, oven.y - 22, x, oven.y + 22);
-    glow.addColorStop(0, oven.blasting ? '#ffe28a' : '#ffb13c');
-    glow.addColorStop(1, '#ff6a1e');
+    glow.addColorStop(0, sabotaged ? '#bfe8ef' : oven.blasting ? '#ffe28a' : '#ffb13c');
+    glow.addColorStop(1, sabotaged ? '#6fa8b5' : '#ff6a1e');
     ctx.fillStyle = glow;
     rr(ctx, x - 40, oven.y - 22, 80, 44, 6);
     ctx.fill();
@@ -255,13 +278,44 @@ function drawOvens(ctx, world, camX, time) {
     ctx.fillStyle = '#fff8e6';
     ctx.font = '900 17px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText('OVEN', x, oven.y + 7);
+    ctx.fillText('OVEN', x, oven.y + 5);
+    ctx.font = '900 12px Georgia, serif';
+    ctx.fillText(ovenClockText(oven), x, oven.y + 24);
     ctx.fillStyle = '#9aa3b2';
     for (const rx of [-46, 46]) {
       ctx.beginPath();
       ctx.arc(x + rx, oven.y - 30, 3, 0, Math.PI * 2);
       ctx.arc(x + rx, oven.y + 30, 3, 0, Math.PI * 2);
       ctx.fill();
+    }
+    // The sabotage valve: a red wheel on the aisle side of the oven.
+    const valveX = x + 44;
+    const valveY = oven.y + oven.dirY * 30;
+    ctx.strokeStyle = sabotaged ? '#7ec24a' : RED;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(valveX, valveY, 11, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(valveX - 10, valveY);
+    ctx.lineTo(valveX + 10, valveY);
+    ctx.moveTo(valveX, valveY - 10);
+    ctx.lineTo(valveX, valveY + 10);
+    ctx.stroke();
+    if (sabotaged) {
+      // Steam vents while the sabotage holds the heat cycle back. The pill
+      // sits aside on south ovens so the steam stays visible.
+      for (let i = 0; i < 5; i += 1) {
+        const puffX = valveX + Math.sin(time * 5 + i * 1.4) * 10;
+        const puffY = valveY - 14 - i * 13 - Math.sin(time * 7 + i) * 3;
+        ctx.fillStyle = `rgba(240,250,255,${0.85 - i * 0.1})`;
+        ctx.beginPath();
+        ctx.ellipse(puffX, puffY, 16 + i * 2, 10 + i, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawOvenPill(ctx, oven.dirY < 0 ? x - 96 : x, oven.y + oven.dirY * 72, `SABOTAGED ${oven.sabotagedLeft.toFixed(1)}s`, '#2e7d5b');
+    } else if (turkey && Math.hypot(turkey.x - oven.x, turkey.y - oven.y) <= ACTION.sabotageRange) {
+      drawOvenPill(ctx, x, oven.y + oven.dirY * 72, 'E · SABOTAGE', '#6b4423');
     }
   }
 }
@@ -317,6 +371,35 @@ function drawCorn(ctx, world, camX, time) {
   }
 }
 
+function drawDecoys(ctx, decoys, camX, time) {
+  for (const decoy of decoys) {
+    const x = decoy.x - camX;
+    if (x < -50 || x > VIEW.width + 50) continue;
+    const pulse = 1 + Math.sin(time * 6) * 0.08;
+    ctx.strokeStyle = 'rgba(255,217,77,0.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(x, decoy.y + 8, 24 * pulse, 10 * pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = -1; i <= 1; i += 1) {
+      ctx.fillStyle = '#f2c230';
+      ctx.beginPath();
+      ctx.ellipse(x + i * 11, decoy.y + Math.abs(i) * 3, 7, 11, 0.4 + i * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#c9932a';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(43,22,8,0.85)';
+    rr(ctx, x - 34, decoy.y - 34, 68, 20, 10);
+    ctx.fill();
+    ctx.fillStyle = CREAM;
+    ctx.font = '800 12px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('DECOY', x, decoy.y - 20);
+  }
+}
+
 export function drawTurkey(ctx, x, y, turkey, scale = 1) {
   ctx.save();
   ctx.translate(x, y);
@@ -328,6 +411,17 @@ export function drawTurkey(ctx, x, y, turkey, scale = 1) {
   if (turkey.hurtLeft > 0 && Math.floor(turkey.hurtLeft * 12) % 2 === 0) ctx.globalAlpha = 0.45;
   const flap = turkey.moving ? Math.sin(turkey.stepPhase) * 0.16 : 0;
   ctx.rotate(turkey.facing + Math.PI / 2 + flap * 0.2);
+  if (turkey.dashLeft > 0) {
+    // Gobble-dash speed streaks trailing behind the tail fan.
+    ctx.strokeStyle = 'rgba(255,243,214,0.75)';
+    ctx.lineWidth = 3;
+    for (const sx of [-17, 0, 17]) {
+      ctx.beginPath();
+      ctx.moveTo(sx, 50);
+      ctx.lineTo(sx, 74);
+      ctx.stroke();
+    }
+  }
   // A cream halo ring keeps the bird readable on any ground.
   ctx.strokeStyle = 'rgba(255,243,214,0.85)';
   ctx.lineWidth = 3;
@@ -357,6 +451,28 @@ export function drawTurkey(ctx, x, y, turkey, scale = 1) {
   ctx.beginPath();
   ctx.ellipse(11, 5, 9, 18, -0.3 - flap, 0, Math.PI * 2);
   ctx.fill();
+  if (turkey.kickLeft > 0) {
+    // The fight-back kick: one orange leg drives backward into the farmer.
+    ctx.strokeStyle = '#f2a81d';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 16);
+    ctx.lineTo(0, 56);
+    ctx.stroke();
+    ctx.fillStyle = '#f2a81d';
+    ctx.beginPath();
+    ctx.ellipse(0, 62, 13, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,243,214,0.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 62, 20, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 62, 28, Math.PI * 0.2, Math.PI * 0.8);
+    ctx.stroke();
+  }
   ctx.fillStyle = '#4a6fa5';
   ctx.beginPath();
   ctx.arc(0, -24, 13, 0, Math.PI * 2);
@@ -395,84 +511,155 @@ export function drawTurkey(ctx, x, y, turkey, scale = 1) {
 }
 
 export function drawFarmer(ctx, x, y, farmer, scale = 1) {
+  const stunned = farmer.stunLeft > 0;
   ctx.save();
   ctx.translate(x, y);
   ctx.fillStyle = 'rgba(43,22,8,0.3)';
   ctx.beginPath();
-  ctx.ellipse(0, 30 * scale, 28 * scale, 8 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 34 * scale, 30 * scale, 8 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Vision cone first, under the body, edged so the danger zone is plain.
-  ctx.fillStyle = farmer.mood === MOOD_CHASE ? 'rgba(214,60,46,0.22)' : 'rgba(255,220,120,0.17)';
-  ctx.strokeStyle = farmer.mood === MOOD_CHASE ? 'rgba(214,60,46,0.55)' : 'rgba(232,177,58,0.5)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.arc(0, 0, FARMER.sightRange, farmer.facing - FARMER.sightHalfAngle, farmer.facing + FARMER.sightHalfAngle);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
+  if (!stunned) {
+    // Vision cone first, under the body, edged so the danger zone is plain.
+    ctx.fillStyle = farmer.mood === MOOD_CHASE ? 'rgba(214,60,46,0.22)' : 'rgba(255,220,120,0.17)';
+    ctx.strokeStyle = farmer.mood === MOOD_CHASE ? 'rgba(214,60,46,0.55)' : 'rgba(232,177,58,0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, FARMER.sightRange, farmer.facing - FARMER.sightHalfAngle, farmer.facing + FARMER.sightHalfAngle);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
   ctx.scale(scale, scale);
-  ctx.rotate(farmer.facing + Math.PI / 2);
-  const stride = Math.sin(farmer.stepPhase) * 5;
+  // The body stays upright enough to read as a farmer at a glance: straw
+  // hat, red shirt, blue overalls, boots, and the knife in his hand. The
+  // vision cone and knife angle carry his facing.
+  ctx.rotate(Math.cos(farmer.facing) * 0.05 + (stunned ? Math.sin(farmer.stepPhase) * 0.04 : 0));
+  const stride = Math.sin(farmer.stepPhase) * 4;
   ctx.fillStyle = '#2c2118';
-  ctx.fillRect(-17, 26 + stride * 0.3, 13, 8);
-  ctx.fillRect(4, 26 - stride * 0.3, 13, 8);
+  ctx.fillRect(-17, 28 + stride * 0.25, 13, 8);
+  ctx.fillRect(4, 28 - stride * 0.25, 13, 8);
   ctx.fillStyle = '#33506e';
-  ctx.fillRect(-16, 12 + stride * 0.3, 12, 18);
-  ctx.fillRect(4, 12 - stride * 0.3, 12, 18);
+  ctx.fillRect(-16, 12 + stride * 0.25, 12, 18);
+  ctx.fillRect(4, 12 - stride * 0.25, 12, 18);
   ctx.fillStyle = '#a63c2e';
   ctx.beginPath();
   ctx.ellipse(0, 0, 24, 24, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#4a6fa5';
-  ctx.fillRect(-15, -4, 30, 20);
+  ctx.fillRect(-15, -3, 30, 20);
   ctx.fillStyle = GOLD;
   ctx.beginPath();
-  ctx.arc(-9, 2, 2.5, 0, Math.PI * 2);
-  ctx.arc(9, 2, 2.5, 0, Math.PI * 2);
+  ctx.arc(-9, 3, 2.5, 0, Math.PI * 2);
+  ctx.arc(9, 3, 2.5, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#f2c49b';
+  // Arms: the left hangs down, the right carries the carving knife.
+  ctx.strokeStyle = '#a63c2e';
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.arc(0, -20, 13, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#e8b23a';
-  ctx.beginPath();
-  ctx.ellipse(0, -22, 25, 10, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(0, -24, 13, Math.PI, 0);
-  ctx.fill();
-  ctx.fillStyle = RED;
-  ctx.fillRect(-13, -27, 26, 4);
-  // The carving knife rides in his hand, raised high on the windup.
+  ctx.moveTo(-20, 2);
+  ctx.lineTo(-28, 16);
+  ctx.stroke();
   const raised = farmer.windupLeft > 0;
+  const handSide = Math.cos(farmer.facing) >= 0 ? 1 : -1;
+  const handX = handSide * (raised ? 30 : 25);
+  const handY = raised ? -24 : stunned ? 14 : 8;
+  ctx.beginPath();
+  ctx.moveTo(handSide * 20, -2);
+  ctx.lineTo(handX, handY);
+  ctx.stroke();
   ctx.save();
-  ctx.translate(20, raised ? -18 : -4);
-  ctx.rotate(raised ? -0.5 : 0.7);
+  ctx.translate(handX, handY);
+  ctx.rotate(stunned ? 1.1 : farmer.facing);
   ctx.fillStyle = '#e8edf5';
   ctx.beginPath();
-  ctx.moveTo(0, -20);
-  ctx.lineTo(5, 0);
-  ctx.lineTo(-5, 0);
+  ctx.moveTo(0, -5);
+  ctx.lineTo(38, 0);
+  ctx.lineTo(0, 5);
   ctx.closePath();
   ctx.fill();
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.fillStyle = '#6b4423';
-  ctx.fillRect(-2.5, 0, 5, 11);
+  ctx.fillRect(-11, -3, 11, 6);
   ctx.restore();
   if (raised) {
     ctx.fillStyle = RED;
     ctx.font = '900 26px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText('!', 26, -40);
+    ctx.fillText('!', 34, -42);
   }
+  // Head, angry eyes (or stunned crosses), and the wide straw hat.
+  ctx.fillStyle = '#f2c49b';
+  ctx.beginPath();
+  ctx.arc(0, -22, 13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  if (stunned) {
+    for (const eyeX of [-5, 5]) {
+      ctx.beginPath();
+      ctx.moveTo(eyeX - 3, -24);
+      ctx.lineTo(eyeX + 3, -18);
+      ctx.moveTo(eyeX + 3, -24);
+      ctx.lineTo(eyeX - 3, -18);
+      ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(-5, -21, 2, 0, Math.PI * 2);
+    ctx.arc(5, -21, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-9, -27);
+    ctx.lineTo(-2, -24);
+    ctx.moveTo(9, -27);
+    ctx.lineTo(2, -24);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#e8b23a';
+  ctx.beginPath();
+  ctx.ellipse(0, -29, 27, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, -30, 13, Math.PI, 0);
+  ctx.fill();
+  ctx.fillStyle = RED;
+  ctx.fillRect(-13, -32, 26, 4);
   ctx.restore();
-  if (farmer.mood === MOOD_CHASE || farmer.mood === MOOD_SUSPICIOUS || farmer.mood === MOOD_SEARCH) {
+
+  if (stunned) {
+    // Stars circle his hat while the kick stun holds.
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 5; i += 1) {
+      const angle = farmer.stepPhase * 0.7 + i * (Math.PI * 2 / 5);
+      const starX = x + Math.cos(angle) * 24 * scale;
+      const starY = y - 52 * scale + Math.sin(angle) * 8 * scale;
+      ctx.beginPath();
+      ctx.moveTo(starX - 6, starY);
+      ctx.lineTo(starX + 6, starY);
+      ctx.moveTo(starX, starY - 6);
+      ctx.lineTo(starX, starY + 6);
+      ctx.stroke();
+    }
+    ctx.fillStyle = GOLD;
+    rr(ctx, x - 54, y - 92 * scale, 108, 28, 14);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.font = '900 16px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('STUNNED', x, y - 92 * scale + 20);
+  } else if (farmer.mood === MOOD_CHASE || farmer.mood === MOOD_SUSPICIOUS || farmer.mood === MOOD_SEARCH) {
     ctx.fillStyle = farmer.mood === MOOD_CHASE ? RED : '#e8a13a';
     ctx.beginPath();
-    ctx.arc(x, y - 62 * scale, 16, 0, Math.PI * 2);
+    ctx.arc(x, y - 72 * scale, 16, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 3;
@@ -480,7 +667,7 @@ export function drawFarmer(ctx, x, y, farmer, scale = 1) {
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 21px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText(farmer.mood === MOOD_CHASE ? '!' : '?', x, y - 62 * scale + 7);
+    ctx.fillText(farmer.mood === MOOD_CHASE ? '!' : '?', x, y - 72 * scale + 7);
   }
 }
 
@@ -531,27 +718,68 @@ function drawHeart(ctx, x, y, filled) {
   }
 }
 
+function hudOvenClockText(state) {
+  const { turkey, world } = state;
+  let nearestDistance = Infinity;
+  let safeLeft = 0;
+  for (const oven of world.ovens) {
+    const distance = Math.hypot(turkey.x - oven.x, turkey.y - oven.y);
+    nearestDistance = Math.min(nearestDistance, distance);
+    if (oven.sabotagedLeft > 0 && distance < 340) {
+      safeLeft = Math.max(safeLeft, oven.sabotagedLeft);
+    }
+  }
+  if (nearestDistance > 560) return '--';
+  if (safeLeft > 0) return `SAFE ${safeLeft.toFixed(1)}s`;
+  if (world.ovens.some((oven) => oven.blasting && oven.sabotagedLeft <= 0)) return 'BLAST!';
+  const blastStart = OVEN.blastEvery - OVEN.blastSeconds;
+  let soonest = Infinity;
+  for (const oven of world.ovens) {
+    if (oven.sabotagedLeft > 0) continue;
+    const seconds = oven.phase <= blastStart ? blastStart - oven.phase : OVEN.blastEvery - oven.phase + blastStart;
+    soonest = Math.min(soonest, seconds);
+  }
+  return Number.isFinite(soonest) ? `${soonest.toFixed(1)}s` : '--';
+}
+
+function drawHudBar(ctx, x, y, w, fraction, fill, label, valueText = '') {
+  ctx.fillStyle = 'rgba(255,243,214,0.25)';
+  rr(ctx, x, y, w, 12, 6);
+  ctx.fill();
+  ctx.fillStyle = fill;
+  rr(ctx, x, y, w * Math.max(0, Math.min(1, fraction)), 12, 6);
+  ctx.fill();
+  ctx.fillStyle = CREAM;
+  ctx.font = '800 12px Georgia, serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(label, x, y + 28);
+  if (valueText) {
+    ctx.textAlign = 'right';
+    ctx.fillText(valueText, x + w, y + 28);
+  }
+}
+
 function drawHud(ctx, state) {
   const { turkey, farmer, scoring } = state;
   ctx.fillStyle = '#241105';
-  ctx.fillRect(0, 0, VIEW.width, 80);
+  ctx.fillRect(0, 0, VIEW.width, 96);
   ctx.fillStyle = GOLD;
-  ctx.fillRect(0, 80, VIEW.width, 3);
+  ctx.fillRect(0, 96, VIEW.width, 3);
   ctx.fillStyle = CREAM;
   ctx.textAlign = 'left';
   ctx.font = '900 30px Georgia, serif';
-  ctx.fillText(`SCORE ${scoring.score}`, 18, 40);
+  ctx.fillText(`SCORE ${scoring.score}`, 18, 42);
   ctx.font = '700 15px Georgia, serif';
   ctx.fillStyle = 'rgba(255,243,214,0.75)';
-  ctx.fillText('NOT DINNER YET', 18, 64);
+  ctx.fillText('PARDON OR PLATE', 18, 70);
   // Stage progress track: farmyard, porch, kitchen, forest gate.
   const trackX = 400;
   const trackW = 430;
   ctx.strokeStyle = 'rgba(255,243,214,0.4)';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(trackX, 30);
-  ctx.lineTo(trackX + trackW, 30);
+  ctx.moveTo(trackX, 34);
+  ctx.lineTo(trackX + trackW, 34);
   ctx.stroke();
   const stops = [
     { at: 0, label: 'FARMYARD' }, { at: 1280 / 3840, label: 'PORCH' },
@@ -562,16 +790,16 @@ function drawHud(ctx, state) {
     const sx = trackX + stop.at * trackW;
     ctx.fillStyle = GOLD;
     ctx.beginPath();
-    ctx.arc(sx, 30, 6, 0, Math.PI * 2);
+    ctx.arc(sx, 34, 6, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = CREAM;
     ctx.font = '700 11px Georgia, serif';
-    ctx.fillText(stop.label, sx, 56);
+    ctx.fillText(stop.label, sx, 60);
   }
   const progress = Math.max(0, Math.min(1, turkey.x / GATE.x));
   ctx.fillStyle = '#7ec24a';
   ctx.beginPath();
-  ctx.arc(trackX + progress * trackW, 30, 9, 0, Math.PI * 2);
+  ctx.arc(trackX + progress * trackW, 34, 9, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 2;
@@ -579,45 +807,54 @@ function drawHud(ctx, state) {
   const meters = Math.max(0, Math.round((GATE.x - turkey.x) / 24));
   ctx.fillStyle = CREAM;
   ctx.font = '800 17px Georgia, serif';
-  ctx.fillText(`FREEDOM ${meters}m`, trackX + trackW / 2, 74);
+  ctx.fillText(`FREEDOM ${meters}m`, trackX + trackW / 2, 84);
   // Corn and lives on the right.
   ctx.fillStyle = '#f2c230';
   ctx.beginPath();
-  ctx.ellipse(884, 32, 8, 12, 0.4, 0, Math.PI * 2);
+  ctx.ellipse(884, 36, 8, 12, 0.4, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = CREAM;
   ctx.textAlign = 'left';
   ctx.font = '900 26px Georgia, serif';
-  ctx.fillText(`× ${turkey.cornHeld}`, 900, 41);
+  ctx.fillText(`× ${turkey.cornHeld}`, 900, 45);
   ctx.font = '700 12px Georgia, serif';
-  ctx.fillText('CORN DECOYS', 884, 62);
+  ctx.fillText('CORN DECOYS', 884, 70);
   ctx.font = '900 20px Georgia, serif';
-  ctx.fillText('LIVES', 1052, 38);
+  ctx.fillText('LIVES', 1052, 42);
   for (let i = 0; i < 3; i += 1) {
-    drawHeart(ctx, 1140 + i * 36, 34, i < turkey.lives);
+    drawHeart(ctx, 1140 + i * 36, 38, i < turkey.lives);
   }
-  // Second row: stamina, dash, stage, and the spotted banner.
-  ctx.fillStyle = 'rgba(255,243,214,0.25)';
-  rr(ctx, 18, 94, 190, 12, 6);
-  ctx.fill();
-  ctx.fillStyle = '#7ec24a';
-  rr(ctx, 18, 94, 190 * Math.max(0, turkey.stamina / 100), 12, 6);
-  ctx.fill();
-  ctx.fillStyle = CREAM;
-  ctx.font = '800 12px Georgia, serif';
-  ctx.fillText('STAMINA', 18, 122);
-  ctx.fillStyle = turkey.dashCooldownLeft <= 0 ? GOLD : 'rgba(255,243,214,0.3)';
-  rr(ctx, 222, 94, 120, 12, 6);
-  ctx.fill();
-  ctx.fillStyle = CREAM;
-  ctx.fillText('GOBBLE-DASH', 222, 122);
+  // Second row: stamina, dash, kick, pardon, oven clock and stage. The
+  // backing strip keeps kitchen ovens behind the HUD from colliding with it.
+  ctx.fillStyle = 'rgba(36,17,5,0.9)';
+  ctx.fillRect(0, 99, VIEW.width, 44);
+  ctx.fillStyle = 'rgba(255,217,77,0.55)';
+  ctx.fillRect(0, 143, VIEW.width, 2);
+  drawHudBar(ctx, 18, 108, 150, turkey.stamina / 100, '#7ec24a', 'STAMINA');
+  drawHudBar(ctx, 180, 108, 105, turkey.dashCooldownLeft <= 0 ? 1 : 0.25, GOLD, 'DASH SPACE');
+  drawHudBar(ctx, 297, 108, 105, turkey.kickCooldownLeft <= 0 ? 1 : 0.25, '#f2a81d', 'KICK F');
+  drawHudBar(ctx, 414, 108, 230, scoring.pardon / 100, scoring.pardon >= 100 ? '#7ec24a' : GOLD, 'PARDON', `${Math.round(scoring.pardon)}%`);
+  const ovenText = hudOvenClockText(state);
+  drawHudBar(ctx, 656, 108, 176, ovenText === 'BLAST!' ? 1 : ovenText === '--' ? 0.12 : 0.55, ovenText.startsWith('SAFE') ? '#7ec24a' : ovenText === '--' ? '#8a7156' : '#ff8a3c', 'OVEN CLOCK', ovenText);
   const stageIndex = ZONES.findIndex((zone) => zone.name === state.zoneName);
   ctx.textAlign = 'right';
   ctx.font = '900 19px Georgia, serif';
-  ctx.fillText(`STAGE ${stageIndex + 1}/3 · ${state.zoneName.toUpperCase()}`, VIEW.width - 18, 112);
-  if (farmer.mood === MOOD_CHASE) {
+  ctx.fillStyle = CREAM;
+  ctx.fillText(`STAGE ${stageIndex + 1}/3 · ${state.zoneName.toUpperCase()}`, VIEW.width - 18, 124);
+  if (farmer.stunLeft > 0) {
+    ctx.fillStyle = GOLD;
+    rr(ctx, VIEW.width / 2 - 170, 150, 340, 40, 20);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.font = '900 23px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('STUNNED — BREAK AWAY!', VIEW.width / 2, 179);
+  } else if (farmer.mood === MOOD_CHASE) {
     ctx.fillStyle = RED;
-    rr(ctx, VIEW.width / 2 - 150, 88, 300, 40, 20);
+    rr(ctx, VIEW.width / 2 - 150, 150, 300, 40, 20);
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2;
@@ -625,15 +862,15 @@ function drawHud(ctx, state) {
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 24px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText('SPOTTED — RUN!', VIEW.width / 2, 117);
+    ctx.fillText('SPOTTED — RUN!', VIEW.width / 2, 179);
   } else if (farmer.mood === MOOD_SEARCH || farmer.mood === MOOD_SUSPICIOUS) {
     ctx.fillStyle = '#e8a13a';
-    rr(ctx, VIEW.width / 2 - 140, 88, 280, 40, 20);
+    rr(ctx, VIEW.width / 2 - 140, 150, 280, 40, 20);
     ctx.fill();
     ctx.fillStyle = INK;
     ctx.font = '900 22px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText('HE IS SEARCHING…', VIEW.width / 2, 117);
+    ctx.fillText('HE IS SEARCHING…', VIEW.width / 2, 179);
   }
 }
 
@@ -655,11 +892,12 @@ export function drawPlay(ctx, state) {
   drawGround(ctx, camX);
   drawScenery(ctx, state.world, camX);
   drawZoneSigns(ctx, camX);
-  drawOvens(ctx, state.world, camX, state.time);
+  drawOvens(ctx, state.world, camX, state.time, state.turkey);
   drawGate(ctx, camX, state.time);
   drawCorn(ctx, state.world, camX, state.time);
-  drawFarmer(ctx, state.farmer.x - camX, state.farmer.y, state.farmer, 1.25);
-  drawTurkey(ctx, state.turkey.x - camX, state.turkey.y, state.turkey, 1.35);
+  drawDecoys(ctx, state.decoys || [], camX, state.time);
+  drawFarmer(ctx, state.farmer.x - camX, state.farmer.y, state.farmer, 1.55);
+  drawTurkey(ctx, state.turkey.x - camX, state.turkey.y, state.turkey, 1.7);
   drawKnives(ctx, state.knives, camX);
   drawFloaters(ctx, state.scoring, camX);
   if (state.farmer.mood === MOOD_CHASE) {
@@ -684,20 +922,20 @@ export function drawTitle(ctx, state) {
   drawGround(ctx, 0);
   drawScenery(ctx, state.world, 0);
   drawCorn(ctx, state.world, 0, state.time);
-  ctx.fillStyle = 'rgba(36,17,5,0.92)';
-  rr(ctx, 200, 64, 880, 292, 16);
+  ctx.fillStyle = 'rgba(36,17,5,0.94)';
+  rr(ctx, 170, 54, 940, 330, 16);
   ctx.fill();
   ctx.strokeStyle = GOLD;
   ctx.lineWidth = 4;
   ctx.stroke();
   ctx.fillStyle = GOLD;
-  ctx.font = '900 64px Georgia, serif';
+  ctx.font = '900 62px Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('NOT DINNER YET', VIEW.width / 2, 146);
+  ctx.fillText('PARDON OR PLATE', VIEW.width / 2, 138);
   ctx.fillStyle = CREAM;
   ctx.font = '700 23px Georgia, serif';
-  ctx.fillText('You are the turkey. Outrun the farmer, dodge the oven', VIEW.width / 2, 188);
-  ctx.fillText('and the carving knife, and reach the forest gate.', VIEW.width / 2, 218);
+  ctx.fillText('Kick the farmer, sabotage the ovens, earn your pardon,', VIEW.width / 2, 182);
+  ctx.fillText('and reach the forest gate before dinner.', VIEW.width / 2, 212);
   // The three stages, so the run ahead reads at a glance.
   const chips = ['1 · FARMYARD', '2 · PORCH & GARDEN', '3 · THE KITCHEN', 'FOREST GATE'];
   let chipX = VIEW.width / 2 - 330;
@@ -705,22 +943,41 @@ export function drawTitle(ctx, state) {
   for (let i = 0; i < chips.length; i += 1) {
     const w = i === 1 ? 196 : 150;
     ctx.fillStyle = i === 3 ? '#2e5d2a' : '#6b4423';
-    rr(ctx, chipX, 238, w, 32, 16);
+    rr(ctx, chipX, 232, w, 32, 16);
     ctx.fill();
     ctx.fillStyle = CREAM;
-    ctx.fillText(chips[i], chipX + w / 2, 259);
+    ctx.fillText(chips[i], chipX + w / 2, 253);
     chipX += w + 14;
     if (i < chips.length - 1) {
       ctx.fillStyle = GOLD;
-      ctx.fillText('→', chipX - 12, 259);
+      ctx.fillText('→', chipX - 12, 253);
     }
+  }
+  // The fight-back actions, named before the run starts.
+  const actions = [
+    { text: 'F · KICK', w: 118 },
+    { text: 'E · SABOTAGE OVEN', w: 190 },
+    { text: 'CLICK · CORN DECOY', w: 190 },
+    { text: 'SPACE · DASH', w: 140 },
+  ];
+  let actionX = VIEW.width / 2 - 326;
+  for (const action of actions) {
+    ctx.fillStyle = '#3a2410';
+    rr(ctx, actionX, 278, action.w, 32, 16);
+    ctx.fill();
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = CREAM;
+    ctx.fillText(action.text, actionX + action.w / 2, 299);
+    actionX += action.w + 14;
   }
   ctx.fillStyle = CREAM;
   ctx.font = '600 18px Georgia, serif';
-  ctx.fillText('WASD / arrows move · Shift sprint · Space gobble-dash', VIEW.width / 2, 302);
-  ctx.fillText('Click tosses corn to distract · Hide in hay bales', VIEW.width / 2, 328);
-  drawTurkey(ctx, 290, 480, { ...state.turkey, facing: 0.25, moving: true, stepPhase: state.time * 8 }, 2.2);
-  drawFarmer(ctx, 975, 478, { ...state.farmer, facing: Math.PI - 0.15, mood: MOOD_CHASE, windupLeft: 0.4, stepPhase: state.time * 8 }, 1.7);
+  ctx.fillText('WASD / arrows move · Shift sprint · Hide in hay bales', VIEW.width / 2, 338);
+  ctx.fillText('Fill PARDON with brave actions to stun the farmer.', VIEW.width / 2, 364);
+  drawTurkey(ctx, 300, 500, { ...state.turkey, facing: 0.18, moving: true, stepPhase: state.time * 8, kickLeft: 0 }, 2.25);
+  drawFarmer(ctx, 980, 545, { ...state.farmer, facing: Math.PI - 0.15, mood: MOOD_CHASE, windupLeft: 0.4, stunLeft: 0, stepPhase: state.time * 8 }, 1.85);
   ctx.fillStyle = RED;
   rr(ctx, VIEW.width / 2 - 150, 520, 300, 62, 12);
   ctx.fill();
@@ -736,7 +993,7 @@ export function drawTitle(ctx, state) {
 }
 
 export function drawEnd(ctx, state, escaped) {
-  drawPlay(ctx, { ...state, paused: false });
+  drawPlay(ctx, { ...state, paused: false, farmer: { ...state.farmer, mood: 'patrol', stunLeft: 0 } });
   ctx.fillStyle = escaped ? 'rgba(24,48,18,0.42)' : 'rgba(48,16,10,0.5)';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
   if (escaped) {
@@ -750,46 +1007,53 @@ export function drawEnd(ctx, state, escaped) {
       ctx.fill();
     }
   }
-  ctx.fillStyle = 'rgba(36,17,5,0.9)';
-  rr(ctx, 320, 150, 640, 380, 18);
+  // The panel sits left so the escaped turkey and forest gate stay visible.
+  const panelX = 150;
+  const panelY = 150;
+  const panelW = 410;
+  const panelCenter = panelX + panelW / 2;
+  ctx.fillStyle = 'rgba(36,17,5,0.92)';
+  rr(ctx, panelX, panelY, panelW, 380, 18);
   ctx.fill();
   ctx.strokeStyle = GOLD;
   ctx.lineWidth = 3;
   ctx.stroke();
   ctx.fillStyle = escaped ? '#a8e063' : '#ff8a6b';
-  ctx.font = '900 60px Georgia, serif';
+  ctx.font = '900 54px Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText(escaped ? 'ESCAPED!' : 'CAUGHT!', VIEW.width / 2, 238);
+  ctx.fillText(escaped ? 'ESCAPED!' : 'CAUGHT!', panelCenter, 238);
   ctx.fillStyle = CREAM;
-  ctx.font = '700 21px Georgia, serif';
+  ctx.font = '700 20px Georgia, serif';
   ctx.fillText(
-    escaped ? 'The turkey reached the forest. Thanksgiving is safe — for the turkey.' : 'The farmer got his Thanksgiving dinner this time.',
-    VIEW.width / 2, 278,
+    escaped ? 'Pardon earned. Forest reached.' : 'The farmer wins this round.',
+    panelCenter, 278,
   );
   const stats = [
     { label: 'SCORE', value: `${state.scoring.score}` },
-    { label: 'CORN', value: `${state.scoring.cornCount}` },
+    { label: 'PARDON', value: `${Math.round(state.scoring.pardon || 0)}%` },
     { label: 'BEST', value: `${state.best}` },
   ];
   for (let i = 0; i < stats.length; i += 1) {
-    const sx = VIEW.width / 2 - 180 + i * 180;
+    const sx = panelCenter - 120 + i * 120;
     ctx.fillStyle = GOLD;
-    ctx.font = '900 34px Georgia, serif';
+    ctx.font = '900 32px Georgia, serif';
     ctx.fillText(stats[i].value, sx, 348);
     ctx.fillStyle = CREAM;
-    ctx.font = '800 15px Georgia, serif';
+    ctx.font = '800 14px Georgia, serif';
     ctx.fillText(stats[i].label, sx, 374);
   }
+  ctx.font = '700 16px Georgia, serif';
+  ctx.fillText(`Corn gathered: ${state.scoring.cornCount}`, panelCenter, 398);
   ctx.fillStyle = RED;
-  rr(ctx, VIEW.width / 2 - 140, 408, 280, 60, 12);
+  rr(ctx, panelCenter - 140, 408, 280, 60, 12);
   ctx.fill();
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.fillStyle = '#ffffff';
   ctx.font = '900 28px Georgia, serif';
-  ctx.fillText('RUN AGAIN', VIEW.width / 2, 447);
+  ctx.fillText('RUN AGAIN', panelCenter, 447);
   ctx.fillStyle = CREAM;
   ctx.font = '600 16px Georgia, serif';
-  ctx.fillText('or press R', VIEW.width / 2, 496);
+  ctx.fillText('or press R', panelCenter, 496);
 }

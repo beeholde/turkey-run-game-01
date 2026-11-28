@@ -1,5 +1,6 @@
-// Shared tuning for Not Dinner Yet: field size, speeds, zone layout and scoring.
-// Every other module reads its numbers from here so a balance change is one edit.
+// Shared tuning for Pardon or Plate: field size, speeds, zone layout, the
+// fight-back actions and scoring. Every other module reads its numbers from
+// here so a balance change is one edit.
 
 export const VIEW = { width: 1280, height: 720 };
 export const WORLD = { width: 3840, height: 720 };
@@ -54,12 +55,37 @@ export const OVEN = {
   halfWidth: 46,
 };
 
+// The turkey fights back. A close kick stuns the farmer and cancels his
+// knife windup; turning an oven valve sabotages that oven, holding its
+// heat cycle at zero while steam vents. Both fill the pardon meter.
+export const ACTION = {
+  kickRange: 150,
+  kickSeconds: 0.28,
+  kickCooldown: 1.1,
+  kickStunSeconds: 2.2,
+  kickKnockback: 74,
+  sabotageRange: 165,
+  sabotageSeconds: 6,
+  pardonFullStunSeconds: 1.5,
+};
+
 export const SCORE = {
   corn: 25,
   nearMiss: 15,
+  kick: 40,
+  sabotage: 60,
   zoneBonus: 150,
+  pardonBonus: 250,
   escapeBonus: 500,
   distancePerMeter: 2,
+};
+
+export const PARDON = {
+  nearMiss: 8,
+  decoy: 10,
+  zone: 10,
+  kick: 18,
+  sabotage: 22,
 };
 
 export const GATE = { x: 3660, y: 360, width: 70, height: 240 };

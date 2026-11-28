@@ -1,6 +1,7 @@
 // The player turkey: walking, sprinting on a stamina bar, a gobble-dash with
-// a short burst of speed, and hiding in hay bales where the farmer's eyes
-// slide past. Damage knocks the bird back and grants a blink of safety.
+// a short burst of speed, a backward kick that can stun the farmer, and
+// hiding in hay bales where the farmer's eyes slide past. Damage knocks the
+// bird back and grants a blink of safety.
 
 import { TURKEY } from './config.js';
 import { insideHay, moveWithObstacles } from './world.js';
@@ -19,6 +20,8 @@ export function makeTurkey() {
     dashCooldownLeft: 0,
     dashX: 1,
     dashY: 0,
+    kickLeft: 0,
+    kickCooldownLeft: 0,
     hurtLeft: 0,
     lives: TURKEY.lives,
     cornHeld: 2,
@@ -42,6 +45,8 @@ export function updateTurkey(turkey, input, world, dt, events) {
     events.push({ type: 'gobble' });
   }
   turkey.dashCooldownLeft = Math.max(0, turkey.dashCooldownLeft - dt);
+  turkey.kickLeft = Math.max(0, turkey.kickLeft - dt);
+  turkey.kickCooldownLeft = Math.max(0, turkey.kickCooldownLeft - dt);
   turkey.hurtLeft = Math.max(0, turkey.hurtLeft - dt);
 
   let speed = TURKEY.walkSpeed;

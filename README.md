@@ -1,14 +1,16 @@
-# Not Dinner Yet — A Turkey Escape
+# Pardon or Plate — A Turkey Fights Back
 
 [![make.fun](https://make.fun/badge/turkey-run-game-01.svg)](https://make.fun/bounty/turkey-run-game-01)
 [![rank](https://make.fun/badge/turkey-run-game-01/beeholde/turkey-run-game-01/rank.svg)](https://make.fun/bounty/turkey-run-game-01)
 [![reward](https://make.fun/badge/turkey-run-game-01/beeholde/turkey-run-game-01/reward.svg)](https://make.fun/bounty/turkey-run-game-01)
 
 A complete turkey escape game for the [make.fun turkey-run-game-01 bounty](https://make.fun/bounty/turkey-run-game-01).
-You are the turkey. The farmer wants Thanksgiving dinner; you want the forest.
-Run east through the farmyard, the porch and garden, and the kitchen itself —
-hide in hay bales, toss corn to throw the farmer off your trail, gobble-dash
-past his carving knives, and slip between the oven blasts to the forest gate.
+You are the turkey. The farmer wants Thanksgiving dinner; you want a pardon
+and the forest. Run east through the farmyard, the porch and garden, and the
+kitchen itself — hide in hay bales, toss corn to throw the farmer off your
+trail, gobble-dash past his carving knives, kick him stunned when he closes
+in, and sabotage oven valves to hold back the heat blasts. Brave actions fill
+the pardon meter; a full pardon stuns the farmer where he stands.
 
 ## Play
 
@@ -23,6 +25,8 @@ Then open http://localhost:8080. The game runs offline from its own files.
 - WASD / arrow keys — move
 - Shift — sprint (drains stamina)
 - Space — gobble-dash
+- F — kick the farmer when he is close (stuns him, cancels his knife throw)
+- E — sabotage the nearest oven valve (holds back its heat blast)
 - Mouse click — toss a corn decoy
 - P — pause, R — run again
 
