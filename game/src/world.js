@@ -1,5 +1,6 @@
-// The farm itself: fences, hay bales to hide in, corn to gather, the kitchen
-// ovens, and the forest gate at the far east. The layout is seeded, so the
+// The farm itself: fences, hay bales to hide in, corn to gather, two cages
+// holding flock-mates to rescue, six golden corn relics, the kitchen ovens,
+// and the forest gate at the far east. The layout is seeded, so the
 // screenshot scenes and a replayed run cross the same ground.
 
 import { GATE, OVEN, WORLD, ZONES } from './config.js';
@@ -52,9 +53,8 @@ export function buildWorld(seed) {
   // Kitchen ovens on the north and south counters, blasting heat across the
   // aisle in turns. Their phase is staggered so the aisle is never all shut.
   const ovenSpots = [
-    { x: 2820, y: 120, dirY: 1 }, { x: 3020, y: 600, dirY: -1 },
-    { x: 3260, y: 120, dirY: 1 }, { x: 3460, y: 600, dirY: -1 },
-    { x: 3640, y: 120, dirY: 1 },
+    { x: 2620, y: 120, dirY: 1 }, { x: 2820, y: 600, dirY: -1 },
+    { x: 3020, y: 120, dirY: 1 }, { x: 3220, y: 600, dirY: -1 },
   ];
   ovenSpots.forEach((spot, index) => {
     ovens.push({
@@ -73,7 +73,21 @@ export function buildWorld(seed) {
     pumpkins.push({ x: range(random, 120, 2500), y: range(random, 150, WORLD.height - 60), size: range(random, 12, 22) });
   }
 
-  return { obstacles, hayBales, corn, ovens, trees, pumpkins, gate: { ...GATE } };
+  // Two cages hold the rest of the flock: one in the farmyard, one deep in
+  // the kitchen past the boss. Walking up to a cage frees its turkey.
+  const cages = [
+    { x: 520, y: 255, freed: false },
+    { x: 3320, y: 500, freed: false },
+  ];
+
+  // Six golden corn relics, one or two per stage, glowing brighter than
+  // ordinary corn so a collector's route reads on the HUD counter.
+  const relicSpots = [
+    [760, 240], [1250, 520], [1800, 300], [2200, 520], [2700, 360], [3150, 240],
+  ];
+  const relics = relicSpots.map(([x, y], index) => ({ x, y, taken: false, bob: index * 1.1 }));
+
+  return { obstacles, hayBales, corn, ovens, trees, pumpkins, cages, relics, gate: { ...GATE } };
 }
 
 export function circleHitsObstacle(x, y, radius, obstacles) {

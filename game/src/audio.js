@@ -115,6 +115,19 @@ export function makeAudio() {
       noise({ seconds: 0.45, gain: 0.13, lowpass: 3200 });
       tone({ from: 240, to: 520, seconds: 0.18, type: 'triangle', gain: 0.09 });
     },
+    rescue() {
+      [523, 784, 1047].forEach((note, index) => {
+        tone({ from: note, to: note, seconds: 0.12, type: 'triangle', gain: 0.11, delay: index * 0.07 });
+      });
+    },
+    relic() {
+      tone({ from: 1175, to: 1568, seconds: 0.12, type: 'triangle', gain: 0.12 });
+      tone({ from: 1568, to: 2093, seconds: 0.16, type: 'triangle', gain: 0.09, delay: 0.08 });
+    },
+    bossDown() {
+      tone({ from: 220, to: 55, seconds: 0.5, type: 'sawtooth', gain: 0.14 });
+      noise({ seconds: 0.3, gain: 0.12, lowpass: 600 });
+    },
     pardon() {
       [659, 784, 988, 1319].forEach((note, index) => {
         tone({ from: note, to: note, seconds: 0.14, type: 'triangle', gain: 0.1, delay: index * 0.08 });

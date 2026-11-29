@@ -5,7 +5,7 @@
 // pulls him off the trail to investigate, and a turkey kick can stun him
 // where he stands, cancelling the knife he was about to throw.
 
-import { ACTION, FARMER, WORLD } from './config.js';
+import { ACTION, BOSS, FARMER, NIGHT, SCORE, WORLD } from './config.js';
 import { lineBlocked, moveWithObstacles } from './world.js';
 
 export const MOOD_PATROL = 'patrol';
@@ -39,6 +39,9 @@ export function makeFarmer() {
     stunLeft: 0,
     stepPhase: 0,
     alert: 0,
+    boss: false,
+    bossHp: BOSS.maxHp,
+    bossDown: false,
   };
 }
 
@@ -53,7 +56,11 @@ export function farmerSeesTurkey(farmer, turkey, world) {
   const dx = turkey.x - farmer.x;
   const dy = turkey.y - farmer.y;
   const distance = Math.hypot(dx, dy);
-  if (distance > FARMER.sightRange) return false;
+  // In the garden at night the lantern only reaches so far: a quiet bird
+  // is hard to spot, a sprinting or dashing one gives itself away.
+  const atNight = turkey.x >= NIGHT.from && turkey.x < NIGHT.to;
+  const sight = atNight && !turkey.sprinting && turkey.dashLeft <= 0 ? NIGHT.sightRange : FARMER.sightRange;
+  if (distance > sight) return false;
   if (distance > 70 && angleGap(Math.atan2(dy, dx), farmer.facing) > FARMER.sightHalfAngle) return false;
   return !lineBlocked(farmer.x, farmer.y, turkey.x, turkey.y, world.obstacles);
 }
@@ -142,7 +149,8 @@ export function updateFarmer(farmer, turkey, world, dt, events, knives) {
 
   if (farmer.mood === MOOD_CHASE) {
     const nearWall = turkey.y < 130 || turkey.y > WORLD.height - 130;
-    const speed = FARMER.chaseSpeed * (nearWall ? FARMER.cornerBoost : 1);
+    const bossBoost = farmer.boss && !farmer.bossDown ? BOSS.speedBoost : 1;
+    const speed = FARMER.chaseSpeed * (nearWall ? FARMER.cornerBoost : 1) * bossBoost;
     walkToward(farmer, turkey.x, turkey.y, speed, world, dt);
     const clearShot = !lineBlocked(farmer.x, farmer.y, turkey.x, turkey.y, world.obstacles);
     if (farmer.knifeLeft <= 0 && distance < FARMER.knifeRange && distance > 120 && clearShot) {
@@ -187,7 +195,9 @@ export function farmerChasesDecoy(farmer, x, y) {
 
 // The fight-back kick: if the farmer is close enough to grab the bird, the
 // bird can kick him off. The stun cancels a knife windup, knocks him back
-// and leaves him searching once he shakes it off.
+// and leaves him searching once he shakes it off. Against the kitchen
+// boss each kick also bites into his health bar; the third kick puts him
+// down for a long stun and a bonus.
 export function kickFarmer(farmer, turkey, world, events) {
   const dx = farmer.x - turkey.x;
   const dy = farmer.y - turkey.y;
@@ -195,13 +205,25 @@ export function kickFarmer(farmer, turkey, world, events) {
   if (farmer.stunLeft > 0 || distance > ACTION.kickRange) return false;
   const length = distance || 1;
   moveWithObstacles(farmer, (dx / length) * ACTION.kickKnockback, (dy / length) * ACTION.kickKnockback, world);
-  farmer.stunLeft = ACTION.kickStunSeconds;
   farmer.windupLeft = 0;
   farmer.knifeLeft = Math.max(farmer.knifeLeft, 1.4);
   farmer.lastSeenX = turkey.x;
   farmer.lastSeenY = turkey.y;
   farmer.alert = 1;
   events.push({ type: 'kick' });
-  events.push({ type: 'stunned' });
+  if (farmer.boss && !farmer.bossDown) {
+    farmer.bossHp = Math.max(0, farmer.bossHp - BOSS.kickDamage);
+    if (farmer.bossHp <= 0) {
+      farmer.bossDown = true;
+      farmer.stunLeft = BOSS.downStunSeconds;
+      events.push({ type: 'bossDown', bonus: SCORE.bossDown });
+    } else {
+      farmer.stunLeft = BOSS.kickStunSeconds;
+      events.push({ type: 'stunned' });
+    }
+  } else {
+    farmer.stunLeft = ACTION.kickStunSeconds;
+    events.push({ type: 'stunned' });
+  }
   return true;
 }

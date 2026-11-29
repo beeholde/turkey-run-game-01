@@ -1,4 +1,4 @@
-# Pardon or Plate — A Turkey Fights Back
+# Pardon Squad — No Turkey Left Behind
 
 [![make.fun](https://make.fun/badge/turkey-run-game-01.svg)](https://make.fun/bounty/turkey-run-game-01)
 [![rank](https://make.fun/badge/turkey-run-game-01/beeholde/turkey-run-game-01/rank.svg)](https://make.fun/bounty/turkey-run-game-01)
@@ -6,11 +6,14 @@
 
 A complete turkey escape game for the [make.fun turkey-run-game-01 bounty](https://make.fun/bounty/turkey-run-game-01).
 You are the turkey. The farmer wants Thanksgiving dinner; you want a pardon
-and the forest. Run east through the farmyard, the porch and garden, and the
-kitchen itself — hide in hay bales, toss corn to throw the farmer off your
-trail, gobble-dash past his carving knives, kick him stunned when he closes
-in, and sabotage oven valves to hold back the heat blasts. Brave actions fill
-the pardon meter; a full pardon stuns the farmer where he stands.
+and the forest — and no turkey left behind. Run east through five stages:
+the farmyard, the porch, the garden at night under your lantern, the kitchen
+where the farmer fights as a boss, and the forest gate. Free two caged
+flock-mates so the squad follows you, collect six golden corn relics, hide
+in hay bales, toss corn to throw the farmer off your trail, gobble-dash past
+his carving knives, kick him stunned when he closes in (three kicks put the
+boss down), and sabotage oven valves to hold back the heat blasts. Brave
+actions fill the pardon meter; a full pardon stuns the farmer where he stands.
 
 ## Play
 

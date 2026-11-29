@@ -6,7 +6,7 @@
 // code, so the game ships no image files and every screenshot is a render
 // of this same drawing.
 
-import { ACTION, FARMER, GATE, OVEN, VIEW, WORLD, ZONES } from './config.js';
+import { ACTION, BOSS, FARMER, GATE, NIGHT, OVEN, VIEW, WORLD, ZONES } from './config.js';
 import { MOOD_CHASE, MOOD_SEARCH, MOOD_SUSPICIOUS } from './farmer.js';
 
 export const SCREEN_TITLE = 'title';
@@ -55,10 +55,39 @@ function drawGround(ctx, camX) {
           ctx.fillRect(tx - camX, ty, 64, 64);
         }
       }
-    } else if (zone.name === 'Porch & Garden') {
+    } else if (zone.name === 'The Porch') {
       ctx.fillStyle = 'rgba(43,22,8,0.14)';
       for (let tx = Math.floor(zone.from / 64) * 64; tx < zone.to; tx += 64) {
         ctx.fillRect(tx - camX, 0, 3, VIEW.height);
+      }
+    } else if (zone.name === 'Garden Night') {
+      // Fireflies and pale moonlit tufts in the dark garden.
+      ctx.fillStyle = 'rgba(255,240,170,0.8)';
+      for (let tx = Math.floor(zone.from / 70) * 70; tx < zone.to; tx += 70) {
+        for (let ty = 120; ty < VIEW.height; ty += 80) {
+          const fx = tx + hash2(tx, ty) * 40 - camX;
+          const fy = ty + hash2(ty, tx) * 30;
+          if (fx < -10 || fx > VIEW.width + 10) continue;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.strokeStyle = 'rgba(160,190,140,0.4)';
+      ctx.lineWidth = 2;
+      for (let tx = Math.floor(zone.from / 56) * 56; tx < zone.to; tx += 56) {
+        for (let ty = 96; ty < VIEW.height; ty += 56) {
+          if (ty > 290 && ty < 460) continue;
+          const jx = tx + hash2(tx, ty) * 30 - camX;
+          const jy = ty + hash2(ty, tx) * 24;
+          if (jx < -20 || jx > VIEW.width + 20) continue;
+          ctx.beginPath();
+          ctx.moveTo(jx, jy);
+          ctx.lineTo(jx - 4, jy - 9);
+          ctx.moveTo(jx + 5, jy);
+          ctx.lineTo(jx + 6, jy - 11);
+          ctx.stroke();
+        }
       }
     } else {
       // Grass tufts, placed by a fixed hash so the field never shimmers.
@@ -371,6 +400,90 @@ function drawCorn(ctx, world, camX, time) {
   }
 }
 
+// A rescue cage: steel bars, a flock-mate waiting inside, and a pill that
+// says what to do. Once freed the door stands open and the pill flips.
+function drawCages(ctx, world, camX, time) {
+  for (const cage of world.cages || []) {
+    const x = cage.x - camX;
+    if (x < -140 || x > VIEW.width + 140) continue;
+    const y = cage.y;
+    ctx.fillStyle = 'rgba(43,22,8,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 46, 58, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (!cage.freed) {
+      drawTurkey(ctx, x, y + 6, {
+        facing: 0.3, moving: false, stepPhase: time * 2, hidden: false,
+        hurtLeft: 0, dashLeft: 0, kickLeft: 0,
+      }, 1.05);
+    }
+    ctx.strokeStyle = '#9aa3b2';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(x - 52, y - 48, 104, 92);
+    ctx.lineWidth = 4;
+    for (let i = -3; i <= 3; i += 1) {
+      if (cage.freed && i > 0) continue; // the door side stands open
+      ctx.beginPath();
+      ctx.moveTo(x + i * 14, y - 48);
+      ctx.lineTo(x + i * 14, y + 44);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#3a3a42';
+    ctx.fillRect(x - 56, y - 56, 112, 10);
+    ctx.fillStyle = cage.freed ? '#2e7d5b' : GOLD;
+    rr(ctx, x - 52, y - 92, 104, 28, 14);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = cage.freed ? '#ffffff' : INK;
+    ctx.font = '900 16px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(cage.freed ? 'FREED ✓' : 'RESCUE!', x, y - 72);
+  }
+}
+
+// Golden corn relics: bigger than corn, ringed with light, worth collecting.
+function drawRelics(ctx, world, camX, time) {
+  for (const relic of world.relics || []) {
+    if (relic.taken) continue;
+    const x = relic.x - camX;
+    if (x < -60 || x > VIEW.width + 60) continue;
+    const y = relic.y + Math.sin(time * 2.6 + relic.bob) * 4;
+    const pulse = 1 + Math.sin(time * 4 + relic.bob) * 0.1;
+    ctx.strokeStyle = 'rgba(255,217,77,0.9)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 16, 26 * pulse, 10 * pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,217,77,0.22)';
+    ctx.beginPath();
+    ctx.arc(x, y, 30 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffd94d';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 13, 21, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#c9932a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 13, 21, 0.4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#fff3d6';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 4; i += 1) {
+      const sx = x + Math.cos(time * 3 + i * 1.7 + relic.bob) * 24;
+      const sy = y + Math.sin(time * 3 + i * 1.7 + relic.bob) * 18;
+      ctx.beginPath();
+      ctx.moveTo(sx - 5, sy);
+      ctx.lineTo(sx + 5, sy);
+      ctx.moveTo(sx, sy - 5);
+      ctx.lineTo(sx, sy + 5);
+      ctx.stroke();
+    }
+  }
+}
+
 function drawDecoys(ctx, decoys, camX, time) {
   for (const decoy of decoys) {
     const x = decoy.x - camX;
@@ -669,6 +782,35 @@ export function drawFarmer(ctx, x, y, farmer, scale = 1) {
     ctx.textAlign = 'center';
     ctx.fillText(farmer.mood === MOOD_CHASE ? '!' : '?', x, y - 72 * scale + 7);
   }
+  if (farmer.boss) {
+    // The boss health bar floats above everything else on him: three kicks
+    // empty it, and the label names the fight.
+    const barW = 190;
+    const barX = x - barW / 2;
+    const barY = y - 132 * scale;
+    ctx.fillStyle = 'rgba(36,17,5,0.92)';
+    rr(ctx, barX - 8, barY - 30, barW + 16, 52, 10);
+    ctx.fill();
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = GOLD;
+    ctx.font = '900 15px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(farmer.bossDown ? 'FARMER — BOSS DOWN!' : 'FARMER — BOSS', x, barY - 10);
+    ctx.fillStyle = 'rgba(255,243,214,0.25)';
+    rr(ctx, barX, barY, barW, 14, 7);
+    ctx.fill();
+    const fraction = Math.max(0, Math.min(1, farmer.bossHp / BOSS.maxHp));
+    ctx.fillStyle = fraction > 0.35 ? RED : '#ff8a3c';
+    if (fraction > 0) {
+      rr(ctx, barX, barY, barW * fraction, 14, 7);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 11px Georgia, serif';
+    ctx.fillText(`HP ${Math.round(farmer.bossHp)}`, x, barY + 11);
+  }
 }
 
 function drawKnives(ctx, knives, camX) {
@@ -771,8 +913,8 @@ function drawHud(ctx, state) {
   ctx.fillText(`SCORE ${scoring.score}`, 18, 42);
   ctx.font = '700 15px Georgia, serif';
   ctx.fillStyle = 'rgba(255,243,214,0.75)';
-  ctx.fillText('PARDON OR PLATE', 18, 70);
-  // Stage progress track: farmyard, porch, kitchen, forest gate.
+  ctx.fillText('PARDON SQUAD', 18, 70);
+  // Stage progress track: the five stages of the road east.
   const trackX = 400;
   const trackW = 430;
   ctx.strokeStyle = 'rgba(255,243,214,0.4)';
@@ -781,10 +923,7 @@ function drawHud(ctx, state) {
   ctx.moveTo(trackX, 34);
   ctx.lineTo(trackX + trackW, 34);
   ctx.stroke();
-  const stops = [
-    { at: 0, label: 'FARMYARD' }, { at: 1280 / 3840, label: 'PORCH' },
-    { at: 2560 / 3840, label: 'KITCHEN' }, { at: 1, label: 'FOREST' },
-  ];
+  const stops = ZONES.map((zone, i) => ({ at: i === ZONES.length - 1 ? 1 : zone.from / 3840, label: zone.short }));
   ctx.textAlign = 'center';
   for (const stop of stops) {
     const sx = trackX + stop.at * trackW;
@@ -836,11 +975,18 @@ function drawHud(ctx, state) {
   drawHudBar(ctx, 414, 108, 230, scoring.pardon / 100, scoring.pardon >= 100 ? '#7ec24a' : GOLD, 'PARDON', `${Math.round(scoring.pardon)}%`);
   const ovenText = hudOvenClockText(state);
   drawHudBar(ctx, 656, 108, 176, ovenText === 'BLAST!' ? 1 : ovenText === '--' ? 0.12 : 0.55, ovenText.startsWith('SAFE') ? '#7ec24a' : ovenText === '--' ? '#8a7156' : '#ff8a3c', 'OVEN CLOCK', ovenText);
+  // Squad and relic counters: the two collections the run is judged by.
+  ctx.textAlign = 'left';
+  ctx.font = '900 16px Georgia, serif';
+  ctx.fillStyle = '#a8e063';
+  ctx.fillText(`RESCUED ${scoring.rescued || 0}/2`, 850, 122);
+  ctx.fillStyle = GOLD;
+  ctx.fillText(`RELICS ${scoring.relicCount || 0}/6`, 850, 140);
   const stageIndex = ZONES.findIndex((zone) => zone.name === state.zoneName);
   ctx.textAlign = 'right';
   ctx.font = '900 19px Georgia, serif';
   ctx.fillStyle = CREAM;
-  ctx.fillText(`STAGE ${stageIndex + 1}/3 · ${state.zoneName.toUpperCase()}`, VIEW.width - 18, 124);
+  ctx.fillText(`STAGE ${stageIndex + 1}/5 · ${state.zoneName.toUpperCase()}`, VIEW.width - 18, 124);
   if (farmer.stunLeft > 0) {
     ctx.fillStyle = GOLD;
     rr(ctx, VIEW.width / 2 - 170, 150, 340, 40, 20);
@@ -895,10 +1041,31 @@ export function drawPlay(ctx, state) {
   drawOvens(ctx, state.world, camX, state.time, state.turkey);
   drawGate(ctx, camX, state.time);
   drawCorn(ctx, state.world, camX, state.time);
+  drawRelics(ctx, state.world, camX, state.time);
+  drawCages(ctx, state.world, camX, state.time);
   drawDecoys(ctx, state.decoys || [], camX, state.time);
-  drawFarmer(ctx, state.farmer.x - camX, state.farmer.y, state.farmer, 1.55);
+  drawFarmer(ctx, state.farmer.x - camX, state.farmer.y, state.farmer, state.farmer.boss ? BOSS.scale : 1.55);
+  for (const follower of state.followers || []) {
+    drawTurkey(ctx, follower.x - camX, follower.y, follower, 1.15);
+  }
   drawTurkey(ctx, state.turkey.x - camX, state.turkey.y, state.turkey, 1.7);
   drawKnives(ctx, state.knives, camX);
+  // Garden Night: darkness closes in beyond the lantern's reach. The HUD
+  // and floaters stay bright; only the world dims.
+  if (state.turkey.x >= NIGHT.from && state.turkey.x < NIGHT.to) {
+    const lanternX = state.turkey.x - camX;
+    const lantern = ctx.createRadialGradient(lanternX, state.turkey.y, 60, lanternX, state.turkey.y, NIGHT.lanternRadius);
+    lantern.addColorStop(0, 'rgba(8,10,34,0)');
+    lantern.addColorStop(0.65, 'rgba(8,10,34,0.28)');
+    lantern.addColorStop(1, 'rgba(8,10,34,0.66)');
+    ctx.fillStyle = lantern;
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    ctx.strokeStyle = 'rgba(255,220,130,0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(lanternX, state.turkey.y, NIGHT.lanternRadius * 0.62, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   drawFloaters(ctx, state.scoring, camX);
   if (state.farmer.mood === MOOD_CHASE) {
     ctx.strokeStyle = `rgba(214,60,46,${0.5 + 0.25 * Math.sin(state.time * 6)})`;
@@ -923,61 +1090,89 @@ export function drawTitle(ctx, state) {
   drawScenery(ctx, state.world, 0);
   drawCorn(ctx, state.world, 0, state.time);
   ctx.fillStyle = 'rgba(36,17,5,0.94)';
-  rr(ctx, 170, 54, 940, 330, 16);
+  rr(ctx, 150, 40, 980, 362, 16);
   ctx.fill();
   ctx.strokeStyle = GOLD;
   ctx.lineWidth = 4;
   ctx.stroke();
   ctx.fillStyle = GOLD;
-  ctx.font = '900 62px Georgia, serif';
+  ctx.font = '900 64px Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('PARDON OR PLATE', VIEW.width / 2, 138);
+  ctx.fillText('PARDON SQUAD', VIEW.width / 2, 118);
   ctx.fillStyle = CREAM;
-  ctx.font = '700 23px Georgia, serif';
-  ctx.fillText('Kick the farmer, sabotage the ovens, earn your pardon,', VIEW.width / 2, 182);
-  ctx.fillText('and reach the forest gate before dinner.', VIEW.width / 2, 212);
-  // The three stages, so the run ahead reads at a glance.
-  const chips = ['1 · FARMYARD', '2 · PORCH & GARDEN', '3 · THE KITCHEN', 'FOREST GATE'];
-  let chipX = VIEW.width / 2 - 330;
-  ctx.font = '800 15px Georgia, serif';
-  for (let i = 0; i < chips.length; i += 1) {
-    const w = i === 1 ? 196 : 150;
-    ctx.fillStyle = i === 3 ? '#2e5d2a' : '#6b4423';
-    rr(ctx, chipX, 232, w, 32, 16);
+  ctx.font = '700 22px Georgia, serif';
+  ctx.fillText('No turkey left behind: free your flock, kick the boss farmer,', VIEW.width / 2, 158);
+  ctx.fillText('sabotage the ovens, and reach the forest gate.', VIEW.width / 2, 186);
+  // The five-stage map: the whole campaign on one road, stage 1 lit.
+  const mapY = 232;
+  const mapFrom = 290;
+  const mapTo = 990;
+  ctx.strokeStyle = 'rgba(255,217,77,0.7)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(mapFrom, mapY);
+  ctx.lineTo(mapTo, mapY);
+  ctx.stroke();
+  ZONES.forEach((zone, i) => {
+    const nx = mapFrom + (i / (ZONES.length - 1)) * (mapTo - mapFrom);
+    ctx.fillStyle = i === 0 ? GOLD : i === ZONES.length - 1 ? '#2e5d2a' : '#6b4423';
+    ctx.beginPath();
+    ctx.arc(nx, mapY, 19, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = i === 0 ? INK : CREAM;
+    ctx.font = '900 17px Georgia, serif';
+    ctx.fillText(`${i + 1}`, nx, mapY + 6);
     ctx.fillStyle = CREAM;
-    ctx.fillText(chips[i], chipX + w / 2, 253);
-    chipX += w + 14;
-    if (i < chips.length - 1) {
-      ctx.fillStyle = GOLD;
-      ctx.fillText('→', chipX - 12, 253);
+    ctx.font = '800 14px Georgia, serif';
+    ctx.fillText(zone.short, nx, mapY + 44);
+    if (zone.name === 'Garden Night') {
+      ctx.fillStyle = '#ffe9a8';
+      ctx.beginPath();
+      ctx.arc(nx + 26, mapY - 26, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(36,17,5,0.94)';
+      ctx.beginPath();
+      ctx.arc(nx + 30, mapY - 29, 6, 0, Math.PI * 2);
+      ctx.fill();
     }
-  }
+    if (zone.name === 'The Kitchen') {
+      ctx.fillStyle = RED;
+      ctx.font = '900 13px Georgia, serif';
+      ctx.fillText('★ BOSS', nx, mapY - 30);
+    }
+  });
   // The fight-back actions, named before the run starts.
   const actions = [
     { text: 'F · KICK', w: 118 },
     { text: 'E · SABOTAGE OVEN', w: 190 },
     { text: 'CLICK · CORN DECOY', w: 190 },
-    { text: 'SPACE · DASH', w: 140 },
+    { text: 'WALK UP · RESCUE', w: 180 },
   ];
-  let actionX = VIEW.width / 2 - 326;
+  let actionX = VIEW.width / 2 - 345;
+  ctx.font = '800 15px Georgia, serif';
   for (const action of actions) {
     ctx.fillStyle = '#3a2410';
-    rr(ctx, actionX, 278, action.w, 32, 16);
+    rr(ctx, actionX, 294, action.w, 32, 16);
     ctx.fill();
     ctx.strokeStyle = GOLD;
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = CREAM;
-    ctx.fillText(action.text, actionX + action.w / 2, 299);
+    ctx.fillText(action.text, actionX + action.w / 2, 315);
     actionX += action.w + 14;
   }
   ctx.fillStyle = CREAM;
   ctx.font = '600 18px Georgia, serif';
-  ctx.fillText('WASD / arrows move · Shift sprint · Hide in hay bales', VIEW.width / 2, 338);
-  ctx.fillText('Fill PARDON with brave actions to stun the farmer.', VIEW.width / 2, 364);
-  drawTurkey(ctx, 300, 500, { ...state.turkey, facing: 0.18, moving: true, stepPhase: state.time * 8, kickLeft: 0 }, 2.25);
-  drawFarmer(ctx, 980, 545, { ...state.farmer, facing: Math.PI - 0.15, mood: MOOD_CHASE, windupLeft: 0.4, stunLeft: 0, stepPhase: state.time * 8 }, 1.85);
+  ctx.fillText('WASD / arrows move · Shift sprint · Space dash · Hide in hay bales', VIEW.width / 2, 356);
+  ctx.fillText('Collect 6 golden relics · Fill PARDON to stun the farmer', VIEW.width / 2, 382);
+  // The squad on parade: the leader and two rescued followers.
+  drawTurkey(ctx, 300, 500, { ...state.turkey, facing: 0.18, moving: true, stepPhase: state.time * 8, kickLeft: 0 }, 1.9);
+  drawTurkey(ctx, 160, 572, { ...state.turkey, facing: 0.3, moving: true, stepPhase: state.time * 8 + 1, kickLeft: 0, hidden: false, hurtLeft: 0, dashLeft: 0 }, 1.25);
+  drawTurkey(ctx, 438, 582, { ...state.turkey, facing: 0.05, moving: true, stepPhase: state.time * 8 + 2, kickLeft: 0, hidden: false, hurtLeft: 0, dashLeft: 0 }, 1.25);
+  drawFarmer(ctx, 1010, 640, { ...state.farmer, facing: Math.PI - 0.15, mood: MOOD_CHASE, windupLeft: 0.4, stunLeft: 0, stepPhase: state.time * 8, boss: true, bossHp: 66, bossDown: false }, 1.5);
   ctx.fillStyle = RED;
   rr(ctx, VIEW.width / 2 - 150, 520, 300, 62, 12);
   ctx.fill();
@@ -1025,13 +1220,13 @@ export function drawEnd(ctx, state, escaped) {
   ctx.fillStyle = CREAM;
   ctx.font = '700 20px Georgia, serif';
   ctx.fillText(
-    escaped ? 'Pardon earned. Forest reached.' : 'The farmer wins this round.',
+    escaped ? 'Pardon earned. The squad is free.' : 'The farmer wins this round.',
     panelCenter, 278,
   );
   const stats = [
     { label: 'SCORE', value: `${state.scoring.score}` },
-    { label: 'PARDON', value: `${Math.round(state.scoring.pardon || 0)}%` },
-    { label: 'BEST', value: `${state.best}` },
+    { label: 'RESCUED', value: `${state.scoring.rescued || 0}/2` },
+    { label: 'RELICS', value: `${state.scoring.relicCount || 0}/6` },
   ];
   for (let i = 0; i < stats.length; i += 1) {
     const sx = panelCenter - 120 + i * 120;
@@ -1043,7 +1238,7 @@ export function drawEnd(ctx, state, escaped) {
     ctx.fillText(stats[i].label, sx, 374);
   }
   ctx.font = '700 16px Georgia, serif';
-  ctx.fillText(`Corn gathered: ${state.scoring.cornCount}`, panelCenter, 398);
+  ctx.fillText(`Pardon ${Math.round(state.scoring.pardon || 0)}% · Best ${state.best} · Corn ${state.scoring.cornCount}`, panelCenter, 398);
   ctx.fillStyle = RED;
   rr(ctx, panelCenter - 140, 408, 280, 60, 12);
   ctx.fill();

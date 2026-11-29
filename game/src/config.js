@@ -1,18 +1,42 @@
-// Shared tuning for Pardon or Plate: field size, speeds, zone layout, the
-// fight-back actions and scoring. Every other module reads its numbers from
+// Shared tuning for Pardon Squad: field size, speeds, the five-stage road
+// east, the fight-back actions, the rescue squad, the boss farmer, the
+// golden relics and scoring. Every other module reads its numbers from
 // here so a balance change is one edit.
 
 export const VIEW = { width: 1280, height: 720 };
 export const WORLD = { width: 3840, height: 720 };
 export const STEP = 1 / 120;
 
-// Three stages on one road east: the farmyard where the coop stands, the porch
-// and garden of the farmhouse, then the kitchen itself, and the forest gate.
+// Five stages on one road east: the farmyard where the first cage stands,
+// the porch of the farmhouse, the garden at night under a lantern, the
+// kitchen where the farmer fights as a boss, and the forest gate itself.
 export const ZONES = [
-  { name: 'The Farmyard', from: 0, to: 1280, ground: '#7a9a3d', path: '#b98d4f' },
-  { name: 'Porch & Garden', from: 1280, to: 2560, ground: '#8a6a35', path: '#c9a35f' },
-  { name: 'The Kitchen', from: 2560, to: 3840, ground: '#5d4a3a', path: '#8a7156' },
+  { name: 'The Farmyard', short: 'FARMYARD', from: 0, to: 900, ground: '#7a9a3d', path: '#b98d4f' },
+  { name: 'The Porch', short: 'PORCH', from: 900, to: 1600, ground: '#8a6a35', path: '#c9a35f' },
+  { name: 'Garden Night', short: 'NIGHT', from: 1600, to: 2400, ground: '#2e4034', path: '#5d6a4a' },
+  { name: 'The Kitchen', short: 'KITCHEN', from: 2400, to: 3300, ground: '#5d4a3a', path: '#8a7156' },
+  { name: 'Forest Gate', short: 'FOREST', from: 3300, to: 3840, ground: '#3d6a35', path: '#8a9a5f' },
 ];
+
+// The garden at night: the turkey carries a lantern, so the farmer's sight
+// shrinks in the dark unless the bird sprints or gobble-dashes noisily.
+export const NIGHT = { from: 1600, to: 2400, sightRange: 195, lanternRadius: 330 };
+
+// In the kitchen the farmer is the boss: bigger, faster, and three kicks
+// put him down for a long stun and a bonus.
+export const BOSS = {
+  fromX: 2400,
+  maxHp: 100,
+  kickDamage: 34,
+  kickStunSeconds: 1.2,
+  downStunSeconds: 4.2,
+  speedBoost: 1.08,
+  scale: 1.95,
+};
+
+// Two flock-mates wait in cages. Walking up frees one; it then follows the
+// leader in a little squad line for the rest of the run.
+export const RESCUE = { range: 105, followGapSteps: 20, followSpeed: 300 }; 
 
 export const TURKEY = {
   radius: 22,
@@ -77,6 +101,9 @@ export const SCORE = {
   zoneBonus: 150,
   pardonBonus: 250,
   escapeBonus: 500,
+  rescue: 150,
+  relic: 100,
+  bossDown: 200,
   distancePerMeter: 2,
 };
 
@@ -86,6 +113,8 @@ export const PARDON = {
   zone: 10,
   kick: 18,
   sabotage: 22,
+  rescue: 15,
+  relic: 8,
 };
 
 export const GATE = { x: 3660, y: 360, width: 70, height: 240 };

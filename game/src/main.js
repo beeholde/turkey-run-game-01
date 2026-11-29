@@ -1,9 +1,10 @@
 // The run itself: title, play, caught and escaped screens; the fixed-step
 // loop that moves the turkey, the farmer and the hazards; the fight-back
-// kick and oven sabotage; scoring for corn, near misses, zones crossed and
+// kick and oven sabotage; the rescue squad that follows once freed; the
+// kitchen boss; scoring for corn, relics, near misses, stages crossed and
 // the escape; the pardon meter those actions fill; and the restart.
 
-import { ACTION, GATE, PARDON, PIXELS_PER_METER, SCORE, STEP, VIEW } from './config.js';
+import { ACTION, BOSS, GATE, PARDON, PIXELS_PER_METER, RESCUE, SCORE, STEP, VIEW } from './config.js';
 import { makeAudio } from './audio.js';
 import { kickFarmer, makeFarmer, MOOD_CHASE, updateFarmer } from './farmer.js';
 import { sabotageNearestOven, tossDecoy, updateFarmerGrab, updateKnives, updateOvens, updatePickups } from './hazards.js';
@@ -26,7 +27,9 @@ export function makeState(seed = 7) {
     farmer: makeFarmer(),
     knives: [],
     decoys: [],
-    scoring: { score: 0, cornCount: 0, pardon: 0, pardonAwarded: false, floaters: [] },
+    followers: [],
+    trail: [],
+    scoring: { score: 0, cornCount: 0, relicCount: 0, rescued: 0, pardon: 0, pardonAwarded: false, floaters: [] },
     screen: SCREEN_TITLE,
     paused: false,
     time: 0,
@@ -51,6 +54,9 @@ function playEvents(events) {
     else if (event.type === 'kick') audio.kick();
     else if (event.type === 'stunned') audio.stunned();
     else if (event.type === 'sabotage') audio.sabotage();
+    else if (event.type === 'rescue') audio.rescue();
+    else if (event.type === 'relic') audio.relic();
+    else if (event.type === 'bossDown') audio.bossDown();
     else if (event.type === 'pardon') audio.pardon();
   }
 }
@@ -74,9 +80,61 @@ function addPardon(state, amount, events) {
   }
 }
 
+// Freeing a caged flock-mate: walk up and the cage opens. The freed bird
+// joins the squad and follows the leader's trail for the rest of the run.
+function updateRescues(state, events) {
+  for (const cage of state.world.cages || []) {
+    if (cage.freed) continue;
+    const distance = Math.hypot(state.turkey.x - cage.x, state.turkey.y - cage.y);
+    if (distance > RESCUE.range) continue;
+    cage.freed = true;
+    state.scoring.rescued += 1;
+    state.scoring.score += SCORE.rescue;
+    state.followers.push({
+      x: cage.x, y: cage.y + 30, facing: 0, moving: true, stepPhase: 0,
+      hidden: false, hurtLeft: 0, dashLeft: 0, kickLeft: 0,
+    });
+    addFloater(state, cage.x, cage.y - 84, `RESCUED! +${SCORE.rescue}`, 1.6);
+    events.push({ type: 'rescue' });
+    addPardon(state, PARDON.rescue, events);
+  }
+}
+
+// Followers replay the leader's recent trail a few steps behind, so the
+// squad strings out in a line around corners instead of stacking.
+function updateFollowers(state, dt) {
+  state.trail.push({ x: state.turkey.x, y: state.turkey.y });
+  if (state.trail.length > 600) state.trail.splice(0, state.trail.length - 600);
+  state.followers.forEach((follower, index) => {
+    const back = Math.min(state.trail.length - 1, (index + 1) * RESCUE.followGapSteps);
+    const target = state.trail[state.trail.length - 1 - back];
+    if (!target) return;
+    const dx = target.x - follower.x;
+    const dy = target.y - follower.y;
+    const distance = Math.hypot(dx, dy);
+    follower.moving = distance > 4;
+    if (distance > 4) {
+      follower.facing = Math.atan2(dy, dx);
+      const step = Math.min(distance, RESCUE.followSpeed * dt);
+      follower.x += (dx / distance) * step;
+      follower.y += (dy / distance) * step;
+      follower.stepPhase += dt * 10;
+    }
+  });
+}
+
 export function stepPlay(state, dt) {
   const events = [];
   updateTurkey(state.turkey, input, state.world, dt, events);
+
+  // Crossing into the kitchen wakes the boss: the farmer grows into the
+  // final fight, health bar and all.
+  if (!state.farmer.boss && state.turkey.x >= BOSS.fromX) {
+    state.farmer.boss = true;
+    addFloater(state, state.turkey.x, state.turkey.y - 110, 'FARMER — BOSS! KICK HIM DOWN', 2);
+  }
+  updateRescues(state, events);
+  updateFollowers(state, dt);
 
   // Fight back first, so a kick can cancel the farmer's knife windup and a
   // sabotage can hold an oven before either danger resolves this step.
@@ -135,6 +193,12 @@ export function stepPlay(state, dt) {
     } else if (event.type === 'sabotage') {
       addFloater(state, event.x, event.y + (event.dirY || 1) * 118, `SABOTAGED! +${SCORE.sabotage}`, 1.4);
       addPardon(state, PARDON.sabotage, events);
+    } else if (event.type === 'relic') {
+      addPardon(state, PARDON.relic, events);
+    } else if (event.type === 'bossDown') {
+      state.scoring.score += SCORE.bossDown;
+      addFloater(state, state.farmer.x, state.farmer.y - 150, `BOSS DOWN! +${SCORE.bossDown}`, 2);
+      addPardon(state, PARDON.kick, events);
     }
   }
   const meters = Math.floor(state.turkey.x / PIXELS_PER_METER);
@@ -155,7 +219,8 @@ export function stepPlay(state, dt) {
     state.best = Math.max(state.best, state.scoring.score);
     audio.caught();
   } else if (state.turkey.x > GATE.x - 20 && Math.abs(state.turkey.y - GATE.y) < GATE.height / 2) {
-    state.scoring.score += SCORE.escapeBonus;
+    // No turkey left behind pays: each rescued flock-mate adds to the escape.
+    state.scoring.score += SCORE.escapeBonus + state.scoring.rescued * 50;
     state.screen = SCREEN_ESCAPED;
     state.best = Math.max(state.best, state.scoring.score);
     audio.escaped();

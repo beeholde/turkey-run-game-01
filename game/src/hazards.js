@@ -118,6 +118,18 @@ export function updatePickups(turkey, world, events, scoring) {
       scoring.floaters.push({ x: corn.x, y: corn.y - 22, text: `+${SCORE.corn}`, left: 0.8 });
     }
   }
+  // Golden corn relics: rarer, worth more, and counted on the HUD.
+  for (const relic of world.relics || []) {
+    if (relic.taken) continue;
+    const distance = Math.hypot(turkey.x - relic.x, turkey.y - relic.y);
+    if (distance < turkey.radius + 18) {
+      relic.taken = true;
+      scoring.score += SCORE.relic;
+      scoring.relicCount = (scoring.relicCount || 0) + 1;
+      events.push({ type: 'relic', x: relic.x, y: relic.y });
+      scoring.floaters.push({ x: relic.x, y: relic.y - 30, text: `GOLDEN RELIC +${SCORE.relic}`, left: 1.3 });
+    }
+  }
 }
 
 export function tossDecoy(turkey, farmer, worldX, worldY, events) {
